@@ -437,6 +437,7 @@ class AgentKeeperTest {
     assertEquals(AgentMcpScope.REPOSITORY, plan.request().scope());
     assertTrue(plan.configuration().activityTracking(), "the hooks are how idle is known");
     assertEquals(PROJECT_ID.toString(), keeper.projectId());
+    assertEquals(new EventFollower.Project(PROJECT_ID.toString(), "qits"), keeper.project());
   }
 
   @Test

@@ -54,10 +54,28 @@ final class EventFollower {
     void agentChanged();
   }
 
+  /**
+   * This agent's project as an event may name it (qits-2980, epic qits-2909): by its id, which every
+   * event carried until the move to slugs began, or by its slug, which qits-githost already writes
+   * for a push over {@code /git/<slug>/<repo>} and every publisher writes once epic qits-2909 lands.
+   * A frame naming either is this project's.
+   *
+   * @param id the project's id, as {@code launch} names it
+   * @param slug the project's slug, as {@code launch} names it; null when it does not
+   */
+  record Project(String id, String slug) {
+
+    /** Whether {@code value}, a payload's {@code projectId}, names this project. */
+    boolean isNamedBy(String value) {
+      return value != null
+          && (value.equalsIgnoreCase(id) || (slug != null && value.equalsIgnoreCase(slug)));
+    }
+  }
+
   private final HttpClient http;
   private final URI stream;
   private final String bearer;
-  private final Supplier<String> projectId;
+  private final Supplier<Project> project;
   private final String agentName;
   private final RepositoryNames names;
   private final Listener listener;
@@ -68,13 +86,14 @@ final class EventFollower {
 
   /**
    * @param eventsUrl qits-events' base, {@code https://events.qits.<domain>}
-   * @param projectId this agent's project id, from {@code launch}; null until the first launch
+   * @param project this agent's project, by its id and its slug, from {@code launch}; null until
+   *     the first launch
    */
   EventFollower(
       HttpClient http,
       String eventsUrl,
       String token,
-      Supplier<String> projectId,
+      Supplier<Project> project,
       String agentName,
       RepositoryNames names,
       Listener listener) {
@@ -83,7 +102,7 @@ final class EventFollower {
         URI.create(
             Checkout.trimSlash(eventsUrl) + "/events/api/stream?names=" + COMMIT + "," + AGENT_CHANGED);
     this.bearer = "Bearer " + token;
-    this.projectId = projectId;
+    this.project = project;
     this.agentName = agentName;
     this.names = names;
     this.listener = listener;
@@ -202,18 +221,18 @@ final class EventFollower {
     if (payload == null) {
       return;
     }
-    String project = projectId.get();
+    Project project = this.project.get();
     if (COMMIT.equals(name)) {
       if (project == null) {
         return; // before the first launch answer nothing tells this project's commits apart
       }
       String eventProject = text(payload, "projectId");
-      if (eventProject != null && !eventProject.equals(project)) {
+      if (eventProject != null && !project.isNamedBy(eventProject)) {
         return;
       }
       String repo = text(payload, "repoName");
       if (repo == null) {
-        repo = names.nameOf(text(payload, "repoId"), project).orElse(null);
+        repo = names.nameOf(text(payload, "repoId"), project.id()).orElse(null);
       } else if (eventProject == null) {
         return; // a name with no project cannot be told apart from another project's
       }
@@ -224,7 +243,7 @@ final class EventFollower {
       }
     } else if (AGENT_CHANGED.equals(name)) {
       if (agentName.equals(text(payload, "agentName"))
-          && (project == null || project.equals(text(payload, "projectId")))) {
+          && (project == null || project.isNamedBy(text(payload, "projectId")))) {
         safely(listener::agentChanged);
       }
     }

@@ -189,7 +189,7 @@ public class AgentDaemon {
             http,
             config.eventsUrl(),
             config.token(),
-            keeper::projectId,
+            keeper::project,
             config.agentName(),
             names,
             new EventFollower.Listener() {

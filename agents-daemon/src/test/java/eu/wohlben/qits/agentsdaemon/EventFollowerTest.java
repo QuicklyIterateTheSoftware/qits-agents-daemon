@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 class EventFollowerTest {
 
   static final String PROJECT = "00000000-0000-4000-8000-000000000002";
+  static final String SLUG = "qits";
 
   final List<String> heard = new ArrayList<>();
 
@@ -29,7 +30,7 @@ class EventFollowerTest {
           HttpClient.newHttpClient(),
           "http://unused.invalid",
           "token",
-          () -> PROJECT,
+          () -> new EventFollower.Project(PROJECT, SLUG),
           "developer",
           names,
           new EventFollower.Listener() {
@@ -61,6 +62,67 @@ class EventFollowerTest {
             "SCMPublishCommit",
             new JsonObject().put("projectId", PROJECT).put("repoName", "qits-qits").put("branch", "main")));
     assertEquals(List.of("commit qits-qits main"), heard);
+  }
+
+  @Test
+  void aCommitNamingThisProjectBySlugIsHandedOn() {
+    // qits-2980: qits-githost writes the slug for a push over /git/<slug>/<repo>.
+    follower.frame(
+        envelope(
+            "SCMPublishCommit",
+            new JsonObject().put("projectId", SLUG).put("repoName", "qits-qits").put("branch", "main")));
+    assertEquals(List.of("commit qits-qits main"), heard);
+  }
+
+  @Test
+  void aCommitNamingAnotherProjectBySlugIsDropped() {
+    follower.frame(
+        envelope(
+            "SCMPublishCommit",
+            new JsonObject().put("projectId", "other").put("repoName", "qits-qits").put("branch", "main")));
+    assertEquals(List.of(), heard);
+  }
+
+  @Test
+  void thisAgentsChangeNamingTheProjectBySlugReachesTheKeeper() {
+    follower.frame(
+        envelope("ProjectAgentChanged", new JsonObject().put("projectId", SLUG).put("agentName", "developer")));
+    follower.frame(
+        envelope("ProjectAgentChanged", new JsonObject().put("projectId", "other").put("agentName", "developer")));
+    assertEquals(List.of("agent"), heard);
+  }
+
+  @Test
+  void beforeTheFirstLaunchNoCommitIsHandedOnAndAnyProjectsChangeIs() {
+    EventFollower early =
+        new EventFollower(
+            HttpClient.newHttpClient(),
+            "http://unused.invalid",
+            "token",
+            () -> null,
+            "developer",
+            names,
+            new EventFollower.Listener() {
+              @Override
+              public void connected() {}
+
+              @Override
+              public void commit(String repoName, String branch) {
+                heard.add("commit " + repoName + " " + branch);
+              }
+
+              @Override
+              public void agentChanged() {
+                heard.add("agent");
+              }
+            });
+    early.frame(
+        envelope(
+            "SCMPublishCommit",
+            new JsonObject().put("projectId", SLUG).put("repoName", "qits-qits").put("branch", "main")));
+    early.frame(
+        envelope("ProjectAgentChanged", new JsonObject().put("projectId", "other").put("agentName", "developer")));
+    assertEquals(List.of("agent"), heard);
   }
 
   @Test
