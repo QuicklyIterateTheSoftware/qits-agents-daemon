@@ -65,7 +65,21 @@ final class HttpAgentsDoors implements AgentsDoors {
         body.getString("brief"),
         body.getString("model"),
         body.getString("effort"),
-        body.getString("sessionId"));
+        body.getString("sessionId"),
+        strings(body.getValue("disabledPlugins")));
+  }
+
+  /** A JSON array's string entries; anything else, an absent key included, is none. */
+  private static List<String> strings(Object value) {
+    List<String> out = new ArrayList<>();
+    if (value instanceof JsonArray array) {
+      for (Object entry : array) {
+        if (entry instanceof String text && !text.isBlank()) {
+          out.add(text);
+        }
+      }
+    }
+    return out;
   }
 
   @Override

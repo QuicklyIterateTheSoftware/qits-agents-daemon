@@ -50,7 +50,15 @@ class AgentsServicePactTest {
               Trigger.schedule("every 30 s, and on ProjectAgentChanged"), STATE, "getAgentLaunch")
           .header("Authorization", "{authorization}")
           .consumes(
-              "project", "projectId", "name", "generation", "brief", "model", "effort", "sessionId");
+              "project",
+              "projectId",
+              "name",
+              "generation",
+              "brief",
+              "model",
+              "effort",
+              "sessionId",
+              "disabledPlugins");
 
   static final GoldenInteraction TURNS =
       GoldenInteraction.of(Trigger.schedule("every 10 s, and after a launch"), STATE, "listAgentTurns")
@@ -98,6 +106,7 @@ class AgentsServicePactTest {
           assertEquals(json.path("brief").asText(), launch.brief());
           assertEquals(json.path("sessionId").asText(), launch.sessionId());
           assertEquals("", launch.model(), "null is the platform's default model");
+          assertEquals(List.of(), launch.disabledPlugins(), "the recorded agent disables none");
         });
   }
 

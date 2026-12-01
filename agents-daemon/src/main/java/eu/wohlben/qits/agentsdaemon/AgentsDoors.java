@@ -11,7 +11,11 @@ import java.util.UUID;
  */
 interface AgentsDoors {
 
-  /** What {@code launch} answers: what to run the agent as, at which generation. */
+  /**
+   * What {@code launch} answers: what to run the agent as, at which generation. {@code
+   * disabledPlugins} are the Claude Code plugins its declaration runs without (qits-2967); empty
+   * when the declaration names none, or the service is older than the field.
+   */
   record Launch(
       String project,
       UUID projectId,
@@ -20,13 +24,28 @@ interface AgentsDoors {
       String brief,
       String model,
       String effort,
-      String sessionId) {
+      String sessionId,
+      List<String> disabledPlugins) {
 
     public Launch {
       brief = brief == null ? "" : brief;
       model = model == null ? "" : model;
       effort = effort == null ? "" : effort;
       sessionId = sessionId == null || sessionId.isBlank() ? null : sessionId;
+      disabledPlugins = disabledPlugins == null ? List.of() : List.copyOf(disabledPlugins);
+    }
+
+    /** A launch that disables no plugin. */
+    public Launch(
+        String project,
+        UUID projectId,
+        String name,
+        int generation,
+        String brief,
+        String model,
+        String effort,
+        String sessionId) {
+      this(project, projectId, name, generation, brief, model, effort, sessionId, List.of());
     }
   }
 

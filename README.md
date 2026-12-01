@@ -66,7 +66,10 @@ Detached HEADs are never pushed.
 
 **AgentKeeper.** One interactive, `REPOSITORY`-scoped session of surface `project.agent` in
 `/workspace/<wrapper>`, with MCP `qits` (the agent's bearer) and `browser`, the launch's model and
-effort, and an appended system prompt of the overseer brief followed by the launch's `brief`.
+effort, and an appended system prompt of the overseer brief followed by the launch's `brief`. Each
+of the launch's `disabledPlugins` (the roster declaration's, qits-2967) is `false` in the
+session's `enabledPlugins`, inside its one `--settings`, so this agent runs without those Claude
+Code plugins while every other agent keeps the shared volume's set.
 
 - `launch` is read at start, every 30 s and on every `ProjectAgentChanged` for this agent.
 - A crash relaunches on a ladder (5 s doubling to 5 min, reset after 10 min up, never giving up),

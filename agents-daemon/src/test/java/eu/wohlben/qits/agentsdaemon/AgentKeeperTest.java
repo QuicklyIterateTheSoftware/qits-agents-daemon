@@ -421,6 +421,26 @@ class AgentKeeperTest {
   }
 
   @Test
+  void theLaunchesDisabledPluginsReachTheConfiguration() {
+    doors.launch =
+        new AgentsDoors.Launch(
+            "qits",
+            PROJECT_ID,
+            "developer",
+            2,
+            "brief",
+            null,
+            null,
+            null,
+            List.of("jdtls-lsp@claude-plugins-official", "typescript-lsp@claude-plugins-official"));
+    keeper.refresh();
+
+    assertEquals(
+        List.of("jdtls-lsp@claude-plugins-official", "typescript-lsp@claude-plugins-official"),
+        harness.plans.getFirst().configuration().disabledPlugins());
+  }
+
+  @Test
   void theSystemPromptStartsWithTheOverseerBrief() {
     doors.launch = new AgentsDoors.Launch("qits", PROJECT_ID, "developer", 2, "You are the developer.", "opus", "high", null);
     keeper.refresh();
@@ -431,6 +451,7 @@ class AgentKeeperTest {
     assertTrue(prompt.endsWith("\n\nYou are the developer."), prompt);
     assertEquals("opus", plan.configuration().model());
     assertEquals("high", plan.configuration().effort());
+    assertEquals(List.of(), plan.configuration().disabledPlugins(), "none declared, none off");
     assertEquals(AgentSurface.PROJECT_AGENT.key(), plan.configuration().surface());
     assertEquals(AgentSurface.PROJECT_AGENT, plan.request().surface());
     assertEquals(AgentLaunchMode.INTERACTIVE, plan.request().mode());

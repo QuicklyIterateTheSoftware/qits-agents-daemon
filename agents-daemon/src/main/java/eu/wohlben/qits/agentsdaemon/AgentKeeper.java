@@ -1029,7 +1029,10 @@ final class AgentKeeper {
         Map.of());
   }
 
-  /** The {@code project.agent} configuration: the shipped one, with this launch's steering. */
+  /**
+   * The {@code project.agent} configuration: the shipped one, with this launch's steering and the
+   * plugins it runs without.
+   */
   AgentSurfaceConfiguration configuration(AgentsDoors.Launch from) {
     AgentSurfaceConfiguration shipped =
         AgentSurfaceConfigurations.shippedFor(AgentSurface.PROJECT_AGENT, AgentType.CLAUDE, true);
@@ -1050,6 +1053,9 @@ final class AgentKeeper {
         "",
         null,
         List.of(),
-        false);
+        false,
+        // The roster's word on which plugins this agent runs without (qits-2967), rendered false in
+        // the session's one --settings.
+        from.disabledPlugins());
   }
 }
