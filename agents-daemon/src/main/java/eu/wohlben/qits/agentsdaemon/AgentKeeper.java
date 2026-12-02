@@ -309,6 +309,17 @@ final class AgentKeeper {
     return current == null || current.projectId() == null ? null : current.projectId().toString();
   }
 
+  /**
+   * The project {@code launch} names, by its id and its slug, as an event may name it
+   * (qits-2980); null before the first answer.
+   */
+  EventFollower.Project project() {
+    AgentsDoors.Launch current = launch;
+    return current == null || current.projectId() == null
+        ? null
+        : new EventFollower.Project(current.projectId().toString(), current.project());
+  }
+
   /** The running session's id, once known; else the last one, or null. */
   String sessionId() {
     return sessionId;

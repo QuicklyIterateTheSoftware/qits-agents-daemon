@@ -129,6 +129,9 @@ them.
 **Events.** One SSE connection to `https://events.qits.<domain>/events/api/stream?names=
 SCMPublishCommit,ProjectAgentChanged`, reconnecting with backoff (1 s doubling to 30 s), dropped
 after 60 s of silence, and followed by a full catch-up (backstop + `launch`) after every connect.
+An event is this project's when its `projectId` is the project's id or its slug, both as `launch`
+names them (qits-2980): events are moving from the id to the slug (epic qits-2909), and qits-githost
+already writes the slug for a push over `/git/<slug>/<repo>`.
 
 ## Log lines
 
