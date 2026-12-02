@@ -36,7 +36,7 @@
         <!-- The shared harness library, released from qits-coding-agents. 2026.1123.182827 is the
              release that added AgentSurface.PROJECT_AGENT (`project.agent`), the surface this
              daemon's one kept session runs as. Exact pin; qits-maintenance bumps it. -->
-        <qits-coding-agents.version>2026.1130.61713</qits-coding-agents.version>
+        <qits-coding-agents.version>2026.1201.120643</qits-coding-agents.version>
 
         <!-- The consumer pact against qits-agents-service (test scope): pact-jvm, the platform's
              shared golden-master reader, and what qits-agents-service answers in each provider
@@ -45,8 +45,8 @@
              qits-agents-service 2026.1124.93938 records byte-identical ones. -->
         <pact.version>4.7.5</pact.version>
         <qits.pact-consumer.version>2026.1106.507</qits.pact-consumer.version>
-        <qits.agents-golden-masters.version>2026.1126.211128</qits.agents-golden-masters.version>
-        <qits.projects-golden-masters.version>2026.1128.215603</qits.projects-golden-masters.version>
+        <qits.agents-golden-masters.version>2026.1201.141920</qits.agents-golden-masters.version>
+        <qits.projects-golden-masters.version>2026.1201.221321</qits.projects-golden-masters.version>
 
         <!-- Where the platform publishes it. Overridden by CI (-Dqits.maven.repository.url), derived
              from QITS_DOMAIN; the default below is the public host. -->
