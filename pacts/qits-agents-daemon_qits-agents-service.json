@@ -341,6 +341,7 @@
         "body": {
           "content": {
             "brief": "You are the developer of the qits project.",
+            "disabledPlugins": [],
             "effort": null,
             "generation": 2,
             "model": null,
