@@ -5,7 +5,7 @@
     <parent>
         <groupId>eu.wohlben.qits</groupId>
         <artifactId>qits-agents-daemon-reactor</artifactId>
-        <version>2026.1204.81632</version>
+        <version>2026.1204.102002</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
