@@ -50,13 +50,21 @@ class OverseerBriefTest {
   }
 
   @Test
+  void heavyTestSuitesRunOneAtATime() {
+    assertTrue(brief.contains("memory is shared by you and every subagent"), brief);
+    assertTrue(brief.contains("one heavy test suite run at a time"), brief);
+    assertTrue(brief.contains("run only the tests they touched"), brief);
+    assertTrue(brief.contains("kills the biggest process of your session"), brief);
+  }
+
+  @Test
   void fiveWorktreesAreRemovedThroughTheirOwnRepository() {
     assertTrue(brief.contains("released and resolved"), brief);
     assertTrue(brief.contains("`git -C <repo> worktree remove <path>`"), brief);
   }
 
   @Test
-  void itIsFiveShortParagraphs() {
-    assertEquals(5, brief.split("\n\n").length, brief);
+  void itIsSixShortParagraphs() {
+    assertEquals(6, brief.split("\n\n").length, brief);
   }
 }

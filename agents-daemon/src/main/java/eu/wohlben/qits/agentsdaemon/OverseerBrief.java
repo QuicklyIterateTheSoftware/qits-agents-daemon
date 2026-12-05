@@ -41,6 +41,11 @@ final class OverseerBrief {
             + " once, each in its own worktrees.",
         "Commits on those branches are pushed for you within seconds. Nobody runs `git push`, and"
             + " nobody force-pushes.",
+        "This container's memory is shared by you and every subagent. Have one heavy test suite"
+            + " run at a time (a browser suite, a full `ng test`, a full `mvnw verify`), and have"
+            + " subagents run only the tests they touched. A memory spike kills the biggest process"
+            + " of your session, or the session itself, which is then resumed without its"
+            + " subagents.",
         "When an item's work is released and resolved, remove its worktrees through the repository"
             + " that made each one: `git -C <repo> worktree remove <path>`.");
   }
