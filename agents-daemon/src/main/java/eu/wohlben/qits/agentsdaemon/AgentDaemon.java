@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jboss.logging.Logger;
 
 /**
@@ -52,6 +53,20 @@ public class AgentDaemon {
   /** The {@link SessionLedger}, on the work volume (kept across containers), beside the checkout. */
   static final String SESSION_LEDGER = ".qits-agents-daemon/sessions";
 
+  /** The {@link RunRecord}, on the work volume beside the ledger: how the last run ended. */
+  static final String RUN_RECORD = ".qits-agents-daemon/run";
+
+  /** How often the run record's heartbeat moves (qits-3204). */
+  static final long HEARTBEAT_MS = 15_000;
+
+  /**
+   * Why an orderly stop happens, logged and recorded before anything is torn down. The daemon has
+   * no exit of its own (qits-3204): {@link Main} returns only once the process was asked to stop,
+   * and a session that ends is relaunched by {@link AgentKeeper}, never the daemon's end.
+   */
+  static final String STOP_REASON =
+      "the process was asked to stop (SIGTERM, SIGINT or SIGHUP: a container stop or recreate)";
+
   @Inject Vertx vertx;
 
   private final ScheduledExecutorService boot = worker("agents-daemon-boot");
@@ -59,12 +74,16 @@ public class AgentDaemon {
   private final ScheduledExecutorService push = worker("agents-daemon-push");
   private final ScheduledExecutorService keep = worker("agents-daemon-keeper");
   private final ScheduledExecutorService usage = worker("agents-daemon-usage");
+  private final ScheduledExecutorService beat = worker("agents-daemon-heartbeat");
 
   private volatile CommandRegistry registry;
   private volatile AgentTranscriptTailService tail;
   private volatile HookWebhook hooks;
   private volatile AgentKeeper keeper;
   private volatile EventFollower events;
+  private volatile RunRecord record;
+  /** What the run record said about the previous run, for the first report; taken once. */
+  private final AtomicReference<String> previousRun = new AtomicReference<>();
 
   void start() {
     DaemonConfig config = DaemonConfig.from(System.getenv());
@@ -76,6 +95,14 @@ public class AgentDaemon {
     }
     LOG.infof(
         "Agent %s of project %s, checkout %s", config.agentName(), config.project(), config.checkout());
+    RunRecord runRecord = new RunRecord(config.workspace().resolve(RUN_RECORD), System::currentTimeMillis);
+    RunRecord.Finding finding = runRecord.begin(ProcessHandle.current().pid(), AgentImage.VERSION);
+    if (finding != null) {
+      previousRun.set(finding.detail());
+    }
+    record = runRecord;
+    beat.scheduleWithFixedDelay(
+        guarded("heartbeat", runRecord::heartbeat), HEARTBEAT_MS, HEARTBEAT_MS, TimeUnit.MILLISECONDS);
     Git git = new Git();
     Checkout checkout = new Checkout(git, config.checkout(), config.wrapper(), config.gitBase());
     Provisioner provisioner = new Provisioner(git, checkout);
@@ -154,7 +181,10 @@ public class AgentDaemon {
             config.project(),
             config.agentName(),
             config.wrapper(),
-            follower::takeDetail,
+            () -> {
+              String previous = previousRun.getAndSet(null);
+              return previous != null ? previous : follower.takeDetail();
+            },
             ledger);
     this.keeper = keeper;
 
@@ -250,6 +280,12 @@ public class AgentDaemon {
 
   @PreDestroy
   void stop() {
+    // Before anything is torn down: the reason is in the log and on the work volume (qits-3204).
+    LOG.infof("qits-agents-daemon stopping: %s", STOP_REASON);
+    RunRecord rr = record;
+    if (rr != null) {
+      rr.end(STOP_REASON);
+    }
     // First: once the sessions are being terminated, nothing typed into them may be acknowledged.
     AgentKeeper k = keeper;
     if (k != null) {
@@ -276,5 +312,6 @@ public class AgentDaemon {
     push.shutdownNow();
     keep.shutdownNow();
     usage.shutdownNow();
+    beat.shutdownNow();
   }
 }

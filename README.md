@@ -133,6 +133,17 @@ An event is this project's when its `projectId` is the project's id or its slug,
 names them (qits-2980): events are moving from the id to the slug (epic qits-2909), and qits-githost
 already writes the slug for a push over `/git/<slug>/<repo>`.
 
+**How the daemon ends (qits-3204).** It has no exit of its own: `Main` returns only once the
+process was asked to stop (SIGTERM, SIGINT, SIGHUP), and a session that ends — a clean exit 0
+included — ends only the session, which the keeper relaunches in place. An orderly stop logs
+`qits-agents-daemon stopping: <reason>` first and writes it to the run record,
+`/workspace/.qits-agents-daemon/run` (`state`, `pid`, `version`, `started`, `seen`, then `stopped`
+and `reason`), whose `seen` heartbeat moves every 15 s. A run that is SIGKILLed — an OOM kill, a
+`kill -9` — logs nothing and leaves `state=RUNNING`; the next start reads that, warns with the last
+heartbeat, and puts it in its first report's detail. So a container restarted with no shutdown line
+in its log was killed, not exited: `docker inspect` on the restarted container need not show that
+run's exit code, and `docker events` (`die`, `oom`) holds the real one.
+
 ## Log lines
 
 | Line | Meaning |
@@ -158,7 +169,12 @@ already writes the slug for a push over `/git/<slug>/<repo>`.
 | `INFO AgentKeeper: not resuming <id> at generation <n>: it belongs to <generation m\|no generation this daemon recorded>` | `launch.sessionId` is not this generation's |
 | `INFO SessionLedger recorded <id> at generation <n>` | a session placed at its generation |
 | `INFO AgentKeeper stopping: no turn is acknowledged from now on` | the container is stopping |
-| `INFO AgentKeeper: session <command> exited (exit <n>; relaunching in <s> s)` | a crash, on the ladder |
+| `INFO AgentKeeper: session <command> exited (exit <n>; relaunching in <s> s): <meaning>` | the session ended (a clean exit 0 included) and is relaunched on the ladder; `<meaning>` reads the code: `it ended by itself, cleanly (...)`, `it ended by itself with an error`, `it was killed by <signal>` |
+| `WARN RunRecord: the previous run (pid <p>, <version>, started <t>) ended without an orderly stop; its last heartbeat was at <t>: ...` | the run before this one was SIGKILLed (an OOM kill, most likely) or its container killed; the first report carries it too |
+| `INFO RunRecord: the previous run (pid <p>, started <t>) stopped in order at <t>: <reason>` | the run before this one stopped in order |
+| `INFO qits-agents-daemon stopping: <reason>` | an orderly stop begins; logged and recorded before anything is torn down |
+| `INFO qits-agents-daemon ending: <reason>` | the main thread returns; Quarkus then logs `stopped in` |
+| `ERROR Uncaught on thread <name>; the daemon goes on` | a throwable no thread caught |
 | `INFO AgentKeeper: the agent is retired (...)` | `launch` answered 409 |
 | `INFO EventFollower connected to <url>` | the event stream is up |
 | `WARN UsageScanner: reporting usage failed (<why>); retrying every 60 s` | the usage door refused or was unreachable; once per streak |

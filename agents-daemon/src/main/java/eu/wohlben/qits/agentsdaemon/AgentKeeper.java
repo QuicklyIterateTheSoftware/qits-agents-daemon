@@ -568,7 +568,8 @@ final class AgentKeeper {
     }
     long delay = nextBackoff();
     String detail = "exit " + code + "; relaunching in " + (delay / 1000) + " s";
-    LOG.infof("AgentKeeper: session %s exited (%s)", exited, detail);
+    // Never the daemon's end, a clean exit 0 included: the session is relaunched in place.
+    LOG.infof("AgentKeeper: session %s exited (%s): %s", exited, detail, SessionEnd.describe(code));
     report(AgentsDoors.Report.EXITED, detail);
     scheduleRelaunch(delay);
   }

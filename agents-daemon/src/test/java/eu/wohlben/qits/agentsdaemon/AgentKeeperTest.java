@@ -609,6 +609,44 @@ class AgentKeeperTest {
     assertNull(doors.reports.getLast().detail());
   }
 
+  // --- a clean session end (qits-3204) ---------------------------------------------------------
+
+  @Test
+  void aSessionThatEndsCleanlyIsRelaunchedInPlaceResumingItAndTheKeeperGoesOn() {
+    doors.launch = launch(5, null);
+    keeper.refresh();
+    harness.sessions.put("cmd-1", "session-5");
+    harness.transcripts.add("session-5");
+    keeper.watch();
+    UUID take = doors.turn(5, "ASSIGNED", "Take qits-1.", "2026-01-01T00:00:01Z");
+
+    // The harness ends by itself, exit 0: an /exit, or the harness restarting it.
+    harness.exit("cmd-1", 0);
+    keeper.watch();
+    assertEquals("EXITED", doors.reports.getLast().state());
+    assertEquals("exit 0; relaunching in 5 s", doors.reports.getLast().detail());
+
+    scheduler.advance(5_000);
+    assertEquals(2, harness.plans.size(), "relaunched, not ended");
+    assertEquals("session-5", harness.plans.get(1).request().resumeSessionId(), "in place: resumed");
+    assertEquals(5, keeper.generation());
+
+    // The relaunched session is fed as before: the notice, then the turn.
+    keeper.onActivity("cmd-2", "IDLE", "session-5");
+    keeper.pollTurns();
+    keeper.onActivity("cmd-2", "BUSY", "session-5");
+    keeper.onActivity("cmd-2", "IDLE", "session-5");
+    keeper.onActivity("cmd-2", "BUSY", "session-5");
+    assertEquals(List.of("cmd-2:" + NOTICE, "cmd-2:Take qits-1."), harness.typed);
+    assertEquals(List.of(take), doors.delivered);
+
+    // And again: a second clean end is relaunched too, on the ladder.
+    harness.exit("cmd-2", 0);
+    keeper.watch();
+    scheduler.advance(10_000);
+    assertEquals(3, harness.plans.size());
+  }
+
   // --- the resume notice (qits-2715) -----------------------------------------------------------
 
   @Test
