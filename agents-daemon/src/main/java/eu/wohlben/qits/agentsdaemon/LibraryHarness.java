@@ -24,6 +24,7 @@ final class LibraryHarness implements AgentKeeper.Harness {
   private final CommandRegistry registry;
   private final AgentCommands commands;
   private final String claudeMount;
+  private final SessionOomScore oomScore;
 
   LibraryHarness(
       AgentLaunchService launch,
@@ -31,19 +32,24 @@ final class LibraryHarness implements AgentKeeper.Harness {
       CommandStore store,
       CommandRegistry registry,
       AgentCommands commands,
-      String claudeMount) {
+      String claudeMount,
+      SessionOomScore oomScore) {
     this.launch = launch;
     this.defaults = defaults;
     this.store = store;
     this.registry = registry;
     this.commands = commands;
     this.claudeMount = claudeMount;
+    this.oomScore = oomScore;
   }
 
   @Override
   public synchronized String launch(AgentKeeper.Plan plan) {
     defaults.use(plan.configuration());
-    return launch.launch(plan.request()).id();
+    String id = launch.launch(plan.request()).id();
+    // The session, not the daemon, is what a memory shortage kills (qits-3205). Best effort.
+    oomScore.raise(id);
+    return id;
   }
 
   @Override

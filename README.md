@@ -72,6 +72,15 @@ session's `enabledPlugins`, inside its one `--settings`, so this agent runs with
 Code plugins while every other agent keeps the shared volume's set.
 
 - `launch` is read at start, every 30 s and on every `ProjectAgentChanged` for this agent.
+- **The session is what a memory shortage kills (qits-3205).** Every process in the container
+  starts at the container's `oom_score_adj` (800), the daemon and docker-init included. Right after
+  each launch `SessionOomScore` reads the session's pid from the harness library's pid file
+  (`/tmp/qits-cmd-<command>.pid`, written by the session's shell before it execs `claude`; awaited
+  up to 5 s) and writes `1000` to its `/proc/<pid>/oom_score_adj`, then to each process the session
+  has already started, top-down; everything it starts later inherits 1000. Raising needs no
+  privilege. The daemon and its own git children keep 800, so an OOM kill takes the session's
+  biggest process (a test run, or at worst `claude`, which is resumed) and the container survives.
+  Best effort: a missing pid file or a refused write is a WARN and the launch stands.
 - A crash relaunches on a ladder (5 s doubling to 5 min, reset after 10 min up, never giving up),
   resuming `launch.sessionId` (else the last session seen) only when the **session ledger** places
   it at the launch's generation and its transcript is on `/claude-home`. The ledger,
@@ -123,8 +132,9 @@ container rescans from 0; the door's dedupe on `(sessionId, messageId)` absorbs 
 
 **OverseerBrief.** The platform-owned half of the system prompt: the checkout follows every commit
 and is read-only; each item gets worktrees under `/workspace/worktrees/<qualified id>/`; a subagent
-does the work; pushes happen automatically; worktrees are removed through the repository that made
-them.
+does the work; pushes happen automatically; memory is shared, so one heavy test suite runs at a
+time and subagents run only the tests they touched; worktrees are removed through the repository
+that made them.
 
 **Events.** One SSE connection to `https://events.qits.<domain>/events/api/stream?names=
 SCMPublishCommit,ProjectAgentChanged`, reconnecting with backoff (1 s doubling to 30 s), dropped
@@ -154,6 +164,9 @@ run's exit code, and `docker events` (`die`, `oom`) holds the real one.
 | `INFO OriginPush pushed <R> <branch> <sha7>` | a branch reached origin |
 | `WARN OriginPush refused <R> <branch>: <first line>` | the host said no; retried only on a new tip |
 | `INFO AgentKeeper launched <command> at generation <n> (fresh\|resuming <id>)` | a session started |
+| `INFO SessionOomScore: session <command> (pid <p>) runs at oom_score_adj 1000, with <n> process(es) it had started` | the launched session is the OOM killer's first choice (qits-3205) |
+| `WARN SessionOomScore: session <command> left no pid in <file> within <ms> ms; it keeps the container's oom_score_adj` | the pid file never appeared; the launch stands |
+| `WARN SessionOomScore: could not set session <command> (pid <p>) to oom_score_adj 1000: <error>` | the write was refused or the session already ended; the launch stands |
 | `INFO AgentKeeper typed <KIND> turn <id> into <command>` | a turn was typed into the session |
 | `INFO AgentKeeper typed the generation <n> recovery prompt into <command> (from the agent's row)` | a fresh session's recovery prompt, its RECOVERY turn already acknowledged |
 | `INFO AgentKeeper: <command> took the generation <n> recovery prompt` | the session submitted it |

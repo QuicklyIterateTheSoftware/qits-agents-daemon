@@ -174,7 +174,14 @@ public class AgentDaemon {
     AgentKeeper keeper =
         new AgentKeeper(
             doors,
-            new LibraryHarness(launchService, defaults, store, commandRegistry, agentCommands, config.claudeMount()),
+            new LibraryHarness(
+                launchService,
+                defaults,
+                store,
+                commandRegistry,
+                agentCommands,
+                config.claudeMount(),
+                SessionOomScore.system()),
             (step, delayMs) -> keep.schedule(guarded("keeper", step), delayMs, TimeUnit.MILLISECONDS),
             System::currentTimeMillis,
             AgentKeeper.Timing.DEFAULT,
