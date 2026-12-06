@@ -46,7 +46,7 @@
         <pact.version>4.7.5</pact.version>
         <qits.pact-consumer.version>2026.1205.2328</qits.pact-consumer.version>
         <qits.agents-golden-masters.version>2026.1201.141920</qits.agents-golden-masters.version>
-        <qits.projects-golden-masters.version>2026.1204.221920</qits.projects-golden-masters.version>
+        <qits.projects-golden-masters.version>2026.1206.74635</qits.projects-golden-masters.version>
 
         <!-- Where the platform publishes it. Overridden by CI (-Dqits.maven.repository.url), derived
              from QITS_DOMAIN; the default below is the public host. -->
