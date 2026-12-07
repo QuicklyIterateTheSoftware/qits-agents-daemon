@@ -1,11 +1,13 @@
 package eu.wohlben.qits.agentsdaemon;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import eu.wohlben.qits.pact.consumer.ConsumerPact;
 import eu.wohlben.qits.pact.consumer.GoldenInteraction;
 import eu.wohlben.qits.pact.consumer.GoldenMasters;
 import eu.wohlben.qits.pact.consumer.Trigger;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +34,10 @@ import org.junit.jupiter.api.Test;
  *       generation is pending (one already acknowledged by a container that died). The provider
  *       recorded it in {@value #ROW_STATE}, without a bearer; the door admits {@code qits:agent},
  *       and the daemon sends its own bearer as on every call.
+ *   <li>The move's doors (qits-3212), in {@value #REQUESTED} and {@value #RESTORING}: {@code
+ *       getAgentLaunch} naming a REQUESTED move, {@code putAgentMigrationBundle} (the packed state,
+ *       octets), {@code reportAgentMigration} READY then, {@code getAgentMigrationBundle} and
+ *       {@code reportAgentMigration} RESTORED on the new target.
  * </ul>
  *
  * <p>Driven through the real {@link HttpAgentsDoors} against a pact mock server. The pact is {@code
@@ -91,8 +97,57 @@ class AgentsServicePactTest {
               "getAgent")
           .consumes("generation", "recoveryPrompt");
 
+  static final String REQUESTED = "a running agent with a requested migration calling as itself";
+
+  static final String RESTORING = "a running agent with a restoring migration calling as itself";
+
+  static final GoldenInteraction LAUNCH_MOVING =
+      GoldenInteraction.of(
+              Trigger.schedule("every 30 s, and on ProjectAgentChanged, while a move is open"),
+              REQUESTED,
+              "getAgentLaunch")
+          .header("Authorization", "{authorization}")
+          .consumes("generation", "sessionId", "migration.id", "migration.state", "migration.force");
+
+  static final GoldenInteraction BUNDLE_UP =
+      GoldenInteraction.of(
+              Trigger.event("a REQUESTED move found nothing to refuse, or was forced"),
+              REQUESTED,
+              "putAgentMigrationBundle")
+          .header("Authorization", "{authorization}");
+
+  static final GoldenInteraction READY =
+      GoldenInteraction.of(
+              Trigger.event("the move's bundle was uploaded"), REQUESTED, "reportAgentMigration")
+          .header("Authorization", "{authorization}");
+
+  static final GoldenInteraction BUNDLE_DOWN =
+      GoldenInteraction.of(
+              Trigger.event("a RESTORING move, before the first launch"),
+              RESTORING,
+              "getAgentMigrationBundle")
+          .header("Authorization", "{authorization}");
+
+  static final GoldenInteraction RESTORED =
+      GoldenInteraction.of(
+              Trigger.event("the move's bundle was restored"), RESTORING, "reportAgentMigration")
+          .header("Authorization", "{authorization}");
+
   static final ConsumerPact PACT =
-      ConsumerPact.of(CONSUMER, AGENTS, LAUNCH, TURNS, DELIVERED, REPORT, USAGE, AGENT);
+      ConsumerPact.of(
+          CONSUMER,
+          AGENTS,
+          LAUNCH,
+          TURNS,
+          DELIVERED,
+          REPORT,
+          USAGE,
+          AGENT,
+          LAUNCH_MOVING,
+          BUNDLE_UP,
+          READY,
+          BUNDLE_DOWN,
+          RESTORED);
 
   @Test
   void theKeeperReadsTheLaunch() {
@@ -195,6 +250,71 @@ class AgentsServicePactTest {
   }
 
   @Test
+  void theKeeperReadsAnOpenMoveFromTheLaunch() {
+    PACT.run(
+        LAUNCH_MOVING,
+        (url, recorded) -> {
+          var json = AGENTS.json(REQUESTED, LAUNCH_MOVING.operationId());
+          AgentsDoors.Launch launch = doors(url, recorded.params()).launch();
+          assertEquals(
+              new AgentsDoors.MigrationOrder(
+                  UUID.fromString(json.path("migration").path("id").asText()),
+                  json.path("migration").path("state").asText(),
+                  json.path("migration").path("force").asBoolean()),
+              launch.migration());
+        });
+  }
+
+  @Test
+  void theKeeperUploadsTheMovesBundle() {
+    PACT.run(
+        BUNDLE_UP,
+        (url, recorded) ->
+            doors(url, recorded.params())
+                .putMigrationBundle(recorded.body().asText().getBytes(StandardCharsets.UTF_8)));
+  }
+
+  @Test
+  void theKeeperReportsTheMoveReady() {
+    PACT.run(
+        READY,
+        (url, recorded) -> {
+          var body = recorded.body();
+          List<String> findings = new ArrayList<>();
+          body.path("findings").forEach(f -> findings.add(f.asText()));
+          doors(url, recorded.params())
+              .reportMigration(
+                  new AgentsDoors.MigrationReport(
+                      UUID.fromString(recorded.params().get("migrationId")),
+                      body.path("state").asText(),
+                      findings,
+                      body.path("sessionId").asText()));
+        });
+  }
+
+  @Test
+  void theKeeperFetchesTheMovesBundle() {
+    PACT.run(
+        BUNDLE_DOWN,
+        (url, recorded) ->
+            assertTrue(doors(url, recorded.params()).migrationBundle().isPresent(), "200: a bundle"));
+  }
+
+  @Test
+  void theKeeperReportsTheMoveRestored() {
+    PACT.run(
+        RESTORED,
+        (url, recorded) ->
+            doors(url, recorded.params())
+                .reportMigration(
+                    new AgentsDoors.MigrationReport(
+                        UUID.fromString(recorded.params().get("migrationId")),
+                        recorded.body().path("state").asText(),
+                        List.of(),
+                        null)));
+  }
+
+  @Test
   void theCommittedPactIsWhatTheRowsWrite() {
     PACT.compareOrWritePactFile();
   }
@@ -202,7 +322,7 @@ class AgentsServicePactTest {
   @Test
   void everyInteractionCarriesBothReferences() {
     PACT.assertEveryInteractionCarriesBothReferences();
-    assertEquals(6, PACT.recorded().size(), "every row is recorded: " + PACT.unrecorded());
+    assertEquals(11, PACT.recorded().size(), "every row is recorded: " + PACT.unrecorded());
   }
 
   /** The doors at the mock's {@code /agents}, with the state's bearer as the agent's token. */

@@ -8,6 +8,127 @@
         "references": {
           "qits-call": {
             "app": "qits-agents-service",
+            "operationId": "putAgentMigrationBundle"
+          },
+          "qits-trigger": {
+            "app": "qits-agents-daemon",
+            "event": "a REQUESTED move found nothing to refuse, or was forced",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "a REQUESTED move found nothing to refuse, or was forced: putAgentMigrationBundle",
+      "key": "48618999",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a running agent with a requested migration calling as itself",
+          "params": {
+            "authorization": "Bearer qits_tok_contract-developer",
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "name": "developer",
+            "project": "qits"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": "Y29udHJhY3QtYnVuZGxlCg==",
+          "contentType": "application/octet-stream",
+          "contentTypeHint": "DEFAULT",
+          "encoded": "base64"
+        },
+        "generators": {
+          "header": {
+            "Authorization": {
+              "dataType": "RAW",
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          },
+          "path": {
+            "dataType": "RAW",
+            "expression": "/agents/api/projects/${project}/agents/${name}/migration/bundle",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer qits_tok_contract-developer"
+          ],
+          "Content-Type": [
+            "application/octet-stream"
+          ]
+        },
+        "method": "PUT",
+        "path": "/agents/api/projects/qits/agents/developer/migration/bundle"
+      },
+      "response": {
+        "status": 204
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-agents-service",
+            "operationId": "getAgentMigrationBundle"
+          },
+          "qits-trigger": {
+            "app": "qits-agents-daemon",
+            "event": "a RESTORING move, before the first launch",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "a RESTORING move, before the first launch: getAgentMigrationBundle",
+      "key": "db3543d0",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a running agent with a restoring migration calling as itself",
+          "params": {
+            "authorization": "Bearer qits_tok_contract-developer",
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "name": "developer",
+            "project": "qits"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "header": {
+            "Authorization": {
+              "dataType": "RAW",
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          },
+          "path": {
+            "dataType": "RAW",
+            "expression": "/agents/api/projects/${project}/agents/${name}/migration/bundle",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer qits_tok_contract-developer"
+          ]
+        },
+        "method": "GET",
+        "path": "/agents/api/projects/qits/agents/developer/migration/bundle"
+      },
+      "response": {
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-agents-service",
             "operationId": "getAgent"
           },
           "qits-trigger": {
@@ -296,6 +417,136 @@
           "qits-trigger": {
             "app": "qits-agents-daemon",
             "kind": "schedule",
+            "schedule": "every 30 s, and on ProjectAgentChanged, while a move is open"
+          }
+        }
+      },
+      "description": "every 30 s, and on ProjectAgentChanged, while a move is open: getAgentLaunch",
+      "key": "45535e7e",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a running agent with a requested migration calling as itself",
+          "params": {
+            "authorization": "Bearer qits_tok_contract-developer",
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "name": "developer",
+            "project": "qits"
+          }
+        }
+      ],
+      "request": {
+        "generators": {
+          "header": {
+            "Authorization": {
+              "dataType": "RAW",
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          },
+          "path": {
+            "dataType": "RAW",
+            "expression": "/agents/api/projects/${project}/agents/${name}/launch",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer qits_tok_contract-developer"
+          ]
+        },
+        "method": "GET",
+        "path": "/agents/api/projects/qits/agents/developer/launch"
+      },
+      "response": {
+        "body": {
+          "content": {
+            "generation": 2,
+            "migration": {
+              "force": false,
+              "id": "00000000-0000-4000-8000-000000000001",
+              "state": "REQUESTED"
+            },
+            "sessionId": "session-contract"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "headers": {
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.generation": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
+                }
+              ]
+            },
+            "$.migration.force": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.migration.id": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+                }
+              ]
+            },
+            "$.migration.state": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.sessionId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          },
+          "header": {
+            "Content-Type": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "regex",
+                  "regex": "application/json.*"
+                }
+              ]
+            }
+          }
+        },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-agents-service",
+            "operationId": "getAgentLaunch"
+          },
+          "qits-trigger": {
+            "app": "qits-agents-daemon",
+            "kind": "schedule",
             "schedule": "every 30 s, and on ProjectAgentChanged"
           }
         }
@@ -422,6 +673,182 @@
             }
           }
         },
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-agents-service",
+            "operationId": "reportAgentMigration"
+          },
+          "qits-trigger": {
+            "app": "qits-agents-daemon",
+            "event": "the move's bundle was restored",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "the move's bundle was restored: reportAgentMigration",
+      "key": "49fba3a3",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a running agent with a restoring migration calling as itself",
+          "params": {
+            "authorization": "Bearer qits_tok_contract-developer",
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "name": "developer",
+            "project": "qits"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "state": "RESTORED"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "body": {
+            "$.migrationId": {
+              "dataType": "STRING",
+              "expression": "${migrationId}",
+              "type": "ProviderState"
+            }
+          },
+          "header": {
+            "Authorization": {
+              "dataType": "RAW",
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          },
+          "path": {
+            "dataType": "RAW",
+            "expression": "/agents/api/projects/${project}/agents/${name}/migration/report",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer qits_tok_contract-developer"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.migrationId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/agents/api/projects/qits/agents/developer/migration/report"
+      },
+      "response": {
+        "status": 200
+      },
+      "type": "Synchronous/HTTP"
+    },
+    {
+      "comments": {
+        "references": {
+          "qits-call": {
+            "app": "qits-agents-service",
+            "operationId": "reportAgentMigration"
+          },
+          "qits-trigger": {
+            "app": "qits-agents-daemon",
+            "event": "the move's bundle was uploaded",
+            "kind": "event"
+          }
+        }
+      },
+      "description": "the move's bundle was uploaded: reportAgentMigration",
+      "key": "3abeb30e",
+      "pending": false,
+      "providerStates": [
+        {
+          "name": "a running agent with a requested migration calling as itself",
+          "params": {
+            "authorization": "Bearer qits_tok_contract-developer",
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "name": "developer",
+            "project": "qits"
+          }
+        }
+      ],
+      "request": {
+        "body": {
+          "content": {
+            "findings": [
+              "no uncommitted work"
+            ],
+            "migrationId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "session-contract",
+            "state": "READY"
+          },
+          "contentType": "application/json",
+          "encoded": false
+        },
+        "generators": {
+          "body": {
+            "$.migrationId": {
+              "dataType": "STRING",
+              "expression": "${migrationId}",
+              "type": "ProviderState"
+            }
+          },
+          "header": {
+            "Authorization": {
+              "dataType": "RAW",
+              "expression": "${authorization}",
+              "type": "ProviderState"
+            }
+          },
+          "path": {
+            "dataType": "RAW",
+            "expression": "/agents/api/projects/${project}/agents/${name}/migration/report",
+            "type": "ProviderState"
+          }
+        },
+        "headers": {
+          "Authorization": [
+            "Bearer qits_tok_contract-developer"
+          ],
+          "Content-Type": [
+            "application/json"
+          ]
+        },
+        "matchingRules": {
+          "body": {
+            "$.migrationId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            }
+          }
+        },
+        "method": "PUT",
+        "path": "/agents/api/projects/qits/agents/developer/migration/report"
+      },
+      "response": {
         "status": 200
       },
       "type": "Synchronous/HTTP"
