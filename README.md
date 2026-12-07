@@ -40,7 +40,8 @@ Optional, derived from `QITS_DOMAIN` when unset: `QITS_AGENTS_DAEMON_EVENTS_URL`
 (`https://events.qits.<domain>`), `QITS_AGENTS_DAEMON_PROJECTS_URL`
 (`https://projects.qits.<domain>`), `QITS_PLATFORM_MCP_URL` (`https://mcp.qits.<domain>/mcp`).
 `QITS_AGENTS_DAEMON_WORKSPACE` (`/workspace`) and `QITS_AGENTS_DAEMON_CLAUDE_MOUNT` (`/claude-home`)
-exist for tests and hand runs. A container missing a required name logs `Not starting: the
+exist for tests and hand runs. `QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES` (67108864, qits-agents-service's
+own 64 MiB cap) bounds a migration bundle that carries the session's transcript (see Migration). A container missing a required name logs `Not starting: the
 container's environment lacks [...]` and idles.
 
 ## Behaviour
@@ -117,6 +118,51 @@ Code plugins while every other agent keeps the shared volume's set.
   while the sessions are terminated.
 - `launch` answering 409 (RETIRED) stops the session; the daemon idles and keeps reading `launch`.
 
+**Migration (qits-3212).** qits-agents-service moves an agent to another execution target: the work
+volume is purged and the agent restarts there with an empty `/workspace` and another `/claude-home`.
+`launch.migration` (`{id, state, force}`, null or absent when there is no open move) drives the
+keeper, on its one thread, once per move id:
+
+- **REQUESTED**: the session is ended the way a stop ends it (a turn in flight included — the
+  service refused a BUSY agent unless forced) and no launch happens while the move is REQUESTED,
+  PACKED or MOVING, the relaunch ladder included. Then the **leftover check** (`Leftovers`),
+  read-only git over every repository `OriginPush` walks plus every nested submodule (`git
+  submodule status --recursive`), in every worktree of each: `git --no-optional-locks status
+  --porcelain` (`--ignore-submodules=all` for the wrapper) non-empty is `<path>: <n> uncommitted
+  paths`; every local branch, `main` included, and a detached HEAD with commits `git rev-list
+  --count <tip> --not --remotes=origin` counts is `<path>: branch <name> holds <n> commits no remote
+  ref has` (`detached HEAD holds …`). `<path>` is relative to the checkout (the wrapper by its
+  directory name; a worktree outside it relative to `/workspace`). A failing git call, or a
+  repository of the checkout the walk could not read, is `<path>: could not be checked: <why>` —
+  never clean.
+  - Findings and not `force`: `PUT .../migration/report` REFUSED with them, and the session is
+    launched again, resuming as a restart would. A refusal whose report failed is sent again on the
+    next `launch` read; the session is not ended twice.
+  - Otherwise the state is packed (`MigrationBundle`), `PUT .../migration/bundle`, then READY with
+    the findings (a forced move's) and the session id only when its transcript is in the bundle.
+    The session stays ended: the lease ends next and the container is removed. A 413 packs again
+    with the memory alone; a failed upload or report is retried on the next `launch` read, and
+    READY is never reported without a landed upload unless there was nothing to pack at all.
+- **PACKED, MOVING**: hold; nothing is launched.
+- **RESTORING** (the new target, after provisioning, before the first launch): `GET
+  .../migration/bundle` (404 or empty: nothing to restore; any other failure holds the launch until
+  the next read), restored, a carried session recorded in the ledger at `launch.generation` so the
+  launch resumes it, then RESTORED; the launch goes on even if that report failed, and it is sent
+  again on the next read. A bundle that cannot be restored is a WARN and the agent starts without
+  it. A fresh session follows the ordinary rule (the recovery prompt past generation 1).
+
+**The bundle** is a ZIP (`java.util.zip`, deflated; opaque to the service): `manifest.json`
+(`{sessionId, generation, cwdSlug}`), `memory/**` (the project's memory directory,
+`/claude-home/.claude/projects/<cwdSlug>/memory/`), and `session/<sessionId>.jsonl` plus
+`session/<sessionId>/**` (the transcript and its subagent directory) when a session the ledger
+places at the launch's generation has its transcript there. `cwdSlug` is the checkout path with
+every non-alphanumeric character a `-`, as Claude Code escapes it, and is always computed locally.
+Over `QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES` it is packed with the memory and manifest alone
+(`sessionId` null). Regular files and directories only; unpacking is checked whole first (an
+absolute name, `..`, an empty segment, a session id that is no plain name, a link on the way, or
+more than 1 GiB unpacked refuses it, writing nothing), then the memory directory is **replaced**,
+not merged, and the session files written beside it. Unpacking the same bundle twice is harmless.
+
 **UsageScanner.** Every 60 s, for the running session and every earlier session the ledger places at
 the running generation: reads `/claude-home/.claude/projects/*/<sessionId>.jsonl` and its
 `<sessionId>/subagents/agent-*.jsonl` from the offset it reached (complete lines only), takes each
@@ -189,6 +235,12 @@ run's exit code, and `docker events` (`die`, `oom`) holds the real one.
 | `INFO qits-agents-daemon ending: <reason>` | the main thread returns; Quarkus then logs `stopped in` |
 | `ERROR Uncaught on thread <name>; the daemon goes on` | a throwable no thread caught |
 | `INFO AgentKeeper: the agent is retired (...)` | `launch` answered 409 |
+| `INFO AgentKeeper: ending session <command> for move <id> (<state>)` | a move holds the session (qits-3212) |
+| `WARN AgentKeeper refused move <id>: <n> finding(s): <findings>` | leftover work; REFUSED is reported and the session resumes |
+| `INFO AgentKeeper packed move <id> (<n> bytes\|nothing to carry)[, carrying session <s>]; the session stays ended` | uploaded and READY reported |
+| `WARN AgentKeeper: move <id> not packed yet (<why>); tried again on the next launch read` | packing, upload or READY failed |
+| `INFO AgentKeeper restored move <id>, carrying session <s>\|no session carried` | the bundle was restored on the new target |
+| `INFO AgentKeeper: move <id> holds no bundle; nothing to restore` | `GET .../migration/bundle` answered 404 |
 | `INFO EventFollower connected to <url>` | the event stream is up |
 | `WARN UsageScanner: reporting usage failed (<why>); retrying every 60 s` | the usage door refused or was unreachable; once per streak |
 | `INFO UsageScanner: the usage door accepts reports again` | the streak ended |
@@ -196,6 +248,10 @@ run's exit code, and `docker events` (`die`, `oom`) holds the real one.
 ## Contracts
 
 Consumer pacts, flat in `pacts/`: `qits-agents-daemon_qits-agents-service.json` (the four doors, in
-the provider state `a running agent calling as itself`, and `getAgent` in `a running agent`) and
+the provider state `a running agent calling as itself`, `getAgent` in `a running agent`, and the
+move's doors of qits-3212 — `getAgentLaunch`, `putAgentMigrationBundle` and `reportAgentMigration`
+READY in `a running agent with a requested migration calling as itself`, `getAgentMigrationBundle`
+and `reportAgentMigration` RESTORED in `a running agent with a restoring migration calling as
+itself`) and
 `qits-agents-daemon_qits-projects-service.json` (`getRepository`). The daemon serves no HTTP and
 records no golden masters.

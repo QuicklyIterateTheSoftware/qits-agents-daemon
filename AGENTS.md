@@ -14,6 +14,9 @@ against qits-agents-service's REST doors.
   pins it. Its resource is filtered: never write a literal version into it.
 - `agents-daemon/` — the Quarkus command-mode app. `AgentDaemon` wires; `Provisioner`, `Checkout`,
   `MainFollower`, `OriginPush`, `AgentKeeper`, `EventFollower`, `HookWebhook` do the work.
+  A move to another execution target (qits-3212): `AgentKeeper` steps it from `launch.migration`
+  through its `Migrator` seam, which `Migration` implements over `Leftovers` (the read-only
+  leftover-work check) and `MigrationBundle` (the ZIP of memory and transcript).
 
 ## Build and test
 
@@ -40,7 +43,9 @@ somebody's unfinished work. Nothing in this daemon runs `git reset`, `stash`, `c
 `clean`, `push --force` or any other forced or destructive git command — not to unstick a
 fast-forward, not to retry a push. A repository that cannot move is skipped and named
 (`WARN MainFollower skipped …` and the next report's `detail`); a refused push waits for a new tip.
-Keep it that way.
+Keep it that way. The migration's leftover check (`Leftovers`) is read-only on purpose:
+status, for-each-ref, rev-list, worktree list and submodule status only, every status with
+`--no-optional-locks`. It reports dirt; it never cleans it.
 
 ## Conventions
 
@@ -48,4 +53,8 @@ Keep it that way.
 - `AgentKeeper` runs on one thread; hooks hand over to it. Its seams (`AgentsDoors`, `Harness`,
   `Scheduler`, the clock) are what its test fakes.
 - Never log `QITS_TOKEN`.
+- The migration bundle is this daemon's own format (a ZIP from `java.util.zip`, JSON by Vert.x's
+  `JsonObject`): nothing reflective, so nothing to register for the native image. Unpacking checks
+  every entry before writing any, and the cwd slug is always computed locally, never read from a
+  bundle.
 - Log lines named in the README are read by live checks: change them only with the README.
