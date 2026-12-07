@@ -40,8 +40,8 @@ Optional, derived from `QITS_DOMAIN` when unset: `QITS_AGENTS_DAEMON_EVENTS_URL`
 (`https://events.qits.<domain>`), `QITS_AGENTS_DAEMON_PROJECTS_URL`
 (`https://projects.qits.<domain>`), `QITS_PLATFORM_MCP_URL` (`https://mcp.qits.<domain>/mcp`).
 `QITS_AGENTS_DAEMON_WORKSPACE` (`/workspace`) and `QITS_AGENTS_DAEMON_CLAUDE_MOUNT` (`/claude-home`)
-exist for tests and hand runs. `QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES` (67108864, qits-agents-service's
-own 64 MiB cap) bounds a migration bundle that carries the session's transcript (see Migration). A container missing a required name logs `Not starting: the
+exist for tests and hand runs. `QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES` (16777216, qits-agents-service's
+own 16 MiB cap) bounds a migration bundle that carries the session's transcript (see Migration). A container missing a required name logs `Not starting: the
 container's environment lacks [...]` and idles.
 
 ## Behaviour

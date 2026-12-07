@@ -28,7 +28,7 @@ import java.util.Optional;
  * @param hooksPort the loopback hook webhook's port
  * @param migrationBundleMaxBytes the largest migration bundle the daemon uploads with the session's
  *     transcript in it (qits-3212): {@code QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES}, else {@value
- *     #MIGRATION_BUNDLE_MAX_BYTES} (64 MiB, qits-agents-service's own cap); a larger one is packed
+ *     #MIGRATION_BUNDLE_MAX_BYTES} (16 MiB, qits-agents-service's own cap); a larger one is packed
  *     again with the memory alone
  */
 record DaemonConfig(

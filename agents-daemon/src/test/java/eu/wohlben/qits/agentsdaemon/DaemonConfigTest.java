@@ -29,7 +29,7 @@ class DaemonConfigTest {
     assertEquals("https://projects.qits.example.test", config.projectsUrl());
     assertEquals(Optional.of("https://mcp.qits.example.test/mcp"), config.platformMcpUrl());
     assertEquals("/claude-home", config.claudeMount());
-    assertEquals(67_108_864L, config.migrationBundleMaxBytes(), "the service's own 64 MiB cap");
+    assertEquals(67_108_864L, config.migrationBundleMaxBytes(), "the service's own 16 MiB cap");
   }
 
   @Test
