@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import java.util.function.LongSupplier;
 import org.jboss.logging.Logger;
 
@@ -165,6 +166,58 @@ final class OriginPush {
       }
     }
     return new ArrayList<>(found.values());
+  }
+
+  /**
+   * {@link #repositories()}, plus every initialised submodule nested in any of them, at any depth
+   * ({@code git submodule status --recursive}, read-only): what the migration's leftover check
+   * walks (qits-3212). The push cycle keeps to {@link #repositories()}. A repository whose nested
+   * submodules cannot be listed is named to {@code failed}, never left out silently.
+   */
+  List<Repository> everyRepository(BiConsumer<Path, String> failed) {
+    Map<Path, Repository> found = new LinkedHashMap<>();
+    List<Repository> top = repositories();
+    for (Repository repo : top) {
+      found.put(repo.commonDir(), repo);
+    }
+    for (Repository repo : top) {
+      Git.Result status = git.in(repo.workDir(), "submodule", "status", "--recursive");
+      if (!status.ok()) {
+        failed.accept(repo.workDir(), Checkout.firstLine(status.message()));
+        continue;
+      }
+      for (String line : status.stdout().split("\n")) {
+        String path = submodulePath(line);
+        if (path != null) {
+          Path dir = repo.workDir().resolve(path).normalize();
+          if (Checkout.initialised(dir)) {
+            add(found, dir);
+          }
+        }
+      }
+    }
+    return new ArrayList<>(found.values());
+  }
+
+  /**
+   * The path of one {@code git submodule status} line ({@code [ +-U]<sha> <path>[ (<describe>)]}),
+   * or null for a submodule that is not initialised ({@code -}) or a line that is none.
+   */
+  static String submodulePath(String line) {
+    if (line.length() < 3 || line.charAt(0) == '-') {
+      return null;
+    }
+    String rest = line.substring(1);
+    int space = rest.indexOf(' ');
+    if (space < 0) {
+      return null;
+    }
+    String path = rest.substring(space + 1);
+    int describe = path.lastIndexOf(" (");
+    if (describe > 0 && path.endsWith(")")) {
+      path = path.substring(0, describe);
+    }
+    return path.isBlank() ? null : path;
   }
 
   private void add(Map<Path, Repository> found, Path dir) {

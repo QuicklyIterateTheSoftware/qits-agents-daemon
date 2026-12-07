@@ -192,7 +192,14 @@ public class AgentDaemon {
               String previous = previousRun.getAndSet(null);
               return previous != null ? previous : follower.takeDetail();
             },
-            ledger);
+            ledger,
+            // A move to another execution target (qits-3212): the work volume's leftovers, and the
+            // credential volume's memory and transcript of this checkout, carried in a bundle.
+            new Migration(
+                new Leftovers(git, checkout, pusher),
+                Path.of(config.claudeMount(), ".claude", "projects"),
+                config.checkout(),
+                config.migrationBundleMaxBytes()));
     this.keeper = keeper;
 
     HookWebhook webhook = new HookWebhook(vertx, config.hooksPort(), keeper::activity, launchService::onActivity);

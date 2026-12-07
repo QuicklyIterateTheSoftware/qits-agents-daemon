@@ -81,6 +81,15 @@ import org.jboss.logging.Logger;
  *       from then on nothing is typed, acknowledged, reported or launched.
  *   <li><b>Retired</b> ({@code launch} answers 409): the session is stopped and the keeper idles,
  *       still reading {@code launch} in case the agent is declared again.
+ *   <li><b>Migration</b> (qits-3212, {@code launch.migration}): REQUESTED ends the session as a stop
+ *       does and holds every launch; the {@link Migrator}'s leftover check runs once per move. Its
+ *       findings, unforced, are reported REFUSED and the session is launched again, resuming as a
+ *       restart would; otherwise the state is packed, uploaded and reported READY, and the session
+ *       stays ended (the container is removed next). An upload or report that fails is tried again
+ *       on the next {@code launch} read. PACKED and MOVING hold. RESTORING, before the first launch
+ *       of the move: the bundle is fetched and restored, a carried session placed in the ledger at
+ *       the launch's generation (so the launch resumes it), RESTORED reported (again on the next
+ *       read if it failed), and the launch goes on.
  * </ul>
  *
  * <p><b>Threading.</b> Every step runs on the one {@link Scheduler} thread; hook activity arrives on
@@ -150,6 +159,44 @@ final class AgentKeeper {
     void schedule(Runnable step, long delayMs);
   }
 
+  /**
+   * What a move needs of the container's volumes (qits-3212), behind one seam a test can fake;
+   * {@link Migration} is the real one. Each may throw; the keeper tries again on its next read.
+   */
+  interface Migrator {
+
+    /** The work a purge of the work volume would lose, read-only; empty when none. */
+    List<String> leftovers();
+
+    /**
+     * The memory and, when {@code sessionId} is not null and its transcript is there, that session;
+     * over the cap, the memory alone. {@code bytes} null when there is nothing at all.
+     */
+    MigrationBundle.Packed pack(String sessionId, int generation);
+
+    /** Restores {@code bundle}; the carried session whose transcript it wrote, if any. */
+    Optional<String> restore(byte[] bundle);
+
+    /** No volumes: nothing to lose, nothing to pack, nothing restored. */
+    Migrator NONE =
+        new Migrator() {
+          @Override
+          public List<String> leftovers() {
+            return List.of();
+          }
+
+          @Override
+          public MigrationBundle.Packed pack(String sessionId, int generation) {
+            return new MigrationBundle.Packed(null, null);
+          }
+
+          @Override
+          public Optional<String> restore(byte[] bundle) {
+            return Optional.empty();
+          }
+        };
+  }
+
   private final AgentsDoors doors;
   private final Harness harness;
   private final Scheduler scheduler;
@@ -160,6 +207,7 @@ final class AgentKeeper {
   private final String wrapper;
   private final Supplier<String> pendingDetail;
   private final SessionLedger ledger;
+  private final Migrator migrator;
 
   // --- keeper-thread state ---------------------------------------------------------------------
   private volatile AgentsDoors.Launch launch;
@@ -243,6 +291,18 @@ final class AgentKeeper {
   /** A detail the next report carries, once. */
   private String owedDetail;
 
+  // --- moves (qits-3212), keeper-thread state --------------------------------------------------
+  /** Moves packed and reported READY: the session stays ended until the container is removed. */
+  private final Set<UUID> packedMoves = new HashSet<>();
+  /** Moves refused, with the findings the refusal carries; the session runs again. */
+  private final Map<UUID, List<String>> refusedMoves = new java.util.HashMap<>();
+  /** Refusals whose report has not landed yet. */
+  private final Set<UUID> refusalsOwed = new HashSet<>();
+  /** Moves whose bundle was fetched and restored here (or held none): launches go on. */
+  private final Set<UUID> restoredMoves = new HashSet<>();
+  /** Moves whose RESTORED report landed. */
+  private final Set<UUID> restoreReported = new HashSet<>();
+
   AgentKeeper(
       AgentsDoors doors,
       Harness harness,
@@ -254,6 +314,21 @@ final class AgentKeeper {
       String wrapper,
       Supplier<String> pendingDetail,
       SessionLedger ledger) {
+    this(doors, harness, scheduler, clock, timing, project, name, wrapper, pendingDetail, ledger, Migrator.NONE);
+  }
+
+  AgentKeeper(
+      AgentsDoors doors,
+      Harness harness,
+      Scheduler scheduler,
+      LongSupplier clock,
+      Timing timing,
+      String project,
+      String name,
+      String wrapper,
+      Supplier<String> pendingDetail,
+      SessionLedger ledger,
+      Migrator migrator) {
     this.doors = doors;
     this.harness = harness;
     this.scheduler = scheduler;
@@ -264,6 +339,7 @@ final class AgentKeeper {
     this.wrapper = wrapper;
     this.pendingDetail = pendingDetail == null ? () -> null : pendingDetail;
     this.ledger = ledger == null ? SessionLedger.inMemory() : ledger;
+    this.migrator = migrator == null ? Migrator.NONE : migrator;
     this.backoffMs = timing.initialBackoffMs();
   }
 
@@ -362,6 +438,9 @@ final class AgentKeeper {
     if (retired) {
       return;
     }
+    if (migrate()) {
+      return; // a move holds the session
+    }
     if (commandId != null && launch.generation() > runningGeneration) {
       LOG.infof(
           "AgentKeeper: generation %d replaces %d; ending session %s and launching a fresh one",
@@ -436,7 +515,7 @@ final class AgentKeeper {
    * only a session the ledger places at the launch's generation.
    */
   private void launchNow(boolean fresh) {
-    if (launch == null || retired || stopping) {
+    if (launch == null || retired || stopping || heldByMove()) {
       return;
     }
     epoch++;
@@ -1022,6 +1101,196 @@ final class AgentKeeper {
     long delay = backoffMs;
     backoffMs = Math.min(timing.maxBackoffMs(), Math.max(1, backoffMs) * 2);
     return delay;
+  }
+
+  // --- moves (qits-3212) -----------------------------------------------------------------------
+
+  /**
+   * Steps the open move {@code launch} names, if any. True when the move holds the session: {@link
+   * #refresh} launches nothing then.
+   */
+  private boolean migrate() {
+    AgentsDoors.MigrationOrder move = launch.migration();
+    if (move == null) {
+      return false;
+    }
+    return switch (move.state()) {
+      case AgentsDoors.MigrationOrder.REQUESTED -> requested(move);
+      case AgentsDoors.MigrationOrder.PACKED, AgentsDoors.MigrationOrder.MOVING -> {
+        endForMove(move);
+        yield true;
+      }
+      case AgentsDoors.MigrationOrder.RESTORING -> !restoring(move);
+      default -> false;
+    };
+  }
+
+  /** Whether the open move forbids a launch now. */
+  private boolean heldByMove() {
+    AgentsDoors.MigrationOrder move = launch == null ? null : launch.migration();
+    if (move == null) {
+      return false;
+    }
+    return switch (move.state()) {
+      case AgentsDoors.MigrationOrder.REQUESTED -> !refusedMoves.containsKey(move.id());
+      case AgentsDoors.MigrationOrder.PACKED, AgentsDoors.MigrationOrder.MOVING -> true;
+      case AgentsDoors.MigrationOrder.RESTORING -> !restoredMoves.contains(move.id());
+      default -> false;
+    };
+  }
+
+  /** Ends the session the way a stop does, for {@code move}; nothing relaunches it. */
+  private void endForMove(AgentsDoors.MigrationOrder move) {
+    epoch++;
+    relaunchPending = false;
+    if (commandId == null) {
+      return;
+    }
+    LOG.infof("AgentKeeper: ending session %s for move %s (%s)", commandId, move.id(), move.state());
+    stopSession();
+    report(AgentsDoors.Report.EXITED, "ended for a move to another execution target");
+  }
+
+  /**
+   * A REQUESTED move: the session ended, the leftover check run, then REFUSED (and the session
+   * launched again) or packed, uploaded and READY. True while the session stays held.
+   */
+  private boolean requested(AgentsDoors.MigrationOrder move) {
+    UUID id = move.id();
+    if (refusedMoves.containsKey(id)) {
+      if (refusalsOwed.contains(id)) {
+        reportRefusal(id);
+      }
+      return false; // refused: the session runs as before
+    }
+    endForMove(move);
+    if (packedMoves.contains(id)) {
+      return true;
+    }
+    List<String> findings;
+    try {
+      findings = migrator.leftovers();
+    } catch (RuntimeException e) {
+      findings = List.of("the work volume could not be checked: " + e.getMessage());
+    }
+    if (!findings.isEmpty() && !move.force()) {
+      LOG.warnf(
+          "AgentKeeper refused move %s: %d finding(s): %s", id, findings.size(), String.join("; ", findings));
+      refusedMoves.put(id, List.copyOf(findings));
+      refusalsOwed.add(id);
+      reportRefusal(id);
+      return false; // the session is launched again, resuming as a restart would
+    }
+    String carried = carriedSession();
+    MigrationBundle.Packed packed;
+    try {
+      packed = migrator.pack(carried, launch.generation());
+      if (packed.bytes() != null) {
+        try {
+          doors.putMigrationBundle(packed.bytes());
+        } catch (AgentsDoors.BundleTooLarge tooLarge) {
+          LOG.warnf(
+              "AgentKeeper: the bundle of move %s (%d bytes) is over the service's cap; packing the memory alone",
+              id, packed.bytes().length);
+          packed = migrator.pack(null, launch.generation());
+          if (packed.bytes() != null) {
+            doors.putMigrationBundle(packed.bytes());
+          }
+        }
+      }
+      doors.reportMigration(
+          new AgentsDoors.MigrationReport(
+              id,
+              AgentsDoors.MigrationReport.READY,
+              findings,
+              packed.bytes() == null ? null : packed.sessionId()));
+    } catch (RuntimeException e) {
+      LOG.warnf("AgentKeeper: move %s not packed yet (%s); tried again on the next launch read", id, e.getMessage());
+      return true;
+    }
+    packedMoves.add(id);
+    LOG.infof(
+        "AgentKeeper packed move %s (%s)%s; the session stays ended",
+        id,
+        packed.bytes() == null ? "nothing to carry" : packed.bytes().length + " bytes",
+        packed.sessionId() == null || packed.bytes() == null ? "" : ", carrying session " + packed.sessionId());
+    return true;
+  }
+
+  private void reportRefusal(UUID id) {
+    try {
+      doors.reportMigration(
+          new AgentsDoors.MigrationReport(id, AgentsDoors.MigrationReport.REFUSED, refusedMoves.get(id), null));
+      refusalsOwed.remove(id);
+    } catch (RuntimeException e) {
+      LOG.debugf("AgentKeeper: the refusal of move %s not reported yet: %s", id, e.getMessage());
+    }
+  }
+
+  /**
+   * The session a bundle carries: the running (or last) one, else {@code launch.sessionId} — only
+   * one the ledger places at the launch's generation and whose transcript is here.
+   */
+  private String carriedSession() {
+    for (String candidate : new String[] {sessionId, launch.sessionId()}) {
+      if (candidate == null) {
+        continue;
+      }
+      OptionalInt belongs = ledger.generationOf(candidate);
+      if (belongs.isPresent() && belongs.getAsInt() == launch.generation() && transcriptPresent(candidate)) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * A RESTORING move: the bundle fetched and restored once, then RESTORED reported (again on every
+   * read until it lands). True when the launch may go on; false while the bundle could not be read.
+   */
+  private boolean restoring(AgentsDoors.MigrationOrder move) {
+    UUID id = move.id();
+    if (!restoredMoves.contains(id)) {
+      Optional<byte[]> bundle;
+      try {
+        bundle = doors.migrationBundle();
+      } catch (RuntimeException e) {
+        LOG.warnf(
+            "AgentKeeper: the bundle of move %s not read (%s); nothing is launched before it is",
+            id, e.getMessage());
+        return false;
+      }
+      if (bundle.isEmpty() || bundle.get().length == 0) {
+        LOG.infof("AgentKeeper: move %s holds no bundle; nothing to restore", id);
+      } else {
+        if (commandId != null) {
+          endForMove(move); // restored under no running session; launched again below
+        }
+        try {
+          Optional<String> carried = migrator.restore(bundle.get());
+          if (carried.isPresent()) {
+            ledger.record(carried.get(), launch.generation());
+            sessionId = carried.get(); // what the launch resumes, when launch.sessionId is not it
+          }
+          LOG.infof(
+              "AgentKeeper restored move %s%s",
+              id, carried.map(s -> ", carrying session " + s).orElse(", no session carried"));
+        } catch (RuntimeException e) {
+          LOG.warnf("AgentKeeper: the bundle of move %s could not be restored (%s); the agent starts without it", id, e.getMessage());
+        }
+      }
+      restoredMoves.add(id);
+    }
+    if (!restoreReported.contains(id)) {
+      try {
+        doors.reportMigration(
+            new AgentsDoors.MigrationReport(id, AgentsDoors.MigrationReport.RESTORED, List.of(), null));
+        restoreReported.add(id);
+      } catch (RuntimeException e) {
+        LOG.warnf("AgentKeeper: RESTORED of move %s not reported yet (%s); tried again on the next launch read", id, e.getMessage());
+      }
+    }
+    return true;
   }
 
   // --- what a launch is ------------------------------------------------------------------------

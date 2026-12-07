@@ -2,6 +2,7 @@ package eu.wohlben.qits.agentsdaemon;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -14,7 +15,9 @@ interface AgentsDoors {
   /**
    * What {@code launch} answers: what to run the agent as, at which generation. {@code
    * disabledPlugins} are the Claude Code plugins its declaration runs without (qits-2967); empty
-   * when the declaration names none, or the service is older than the field.
+   * when the declaration names none, or the service is older than the field. {@code migration} is
+   * the agent's open move to another execution target (qits-3212); null when there is none, or the
+   * service is older than the field.
    */
   record Launch(
       String project,
@@ -25,7 +28,8 @@ interface AgentsDoors {
       String model,
       String effort,
       String sessionId,
-      List<String> disabledPlugins) {
+      List<String> disabledPlugins,
+      MigrationOrder migration) {
 
     public Launch {
       brief = brief == null ? "" : brief;
@@ -33,6 +37,20 @@ interface AgentsDoors {
       effort = effort == null ? "" : effort;
       sessionId = sessionId == null || sessionId.isBlank() ? null : sessionId;
       disabledPlugins = disabledPlugins == null ? List.of() : List.copyOf(disabledPlugins);
+    }
+
+    /** A launch with no open move. */
+    public Launch(
+        String project,
+        UUID projectId,
+        String name,
+        int generation,
+        String brief,
+        String model,
+        String effort,
+        String sessionId,
+        List<String> disabledPlugins) {
+      this(project, projectId, name, generation, brief, model, effort, sessionId, disabledPlugins, null);
     }
 
     /** A launch that disables no plugin. */
@@ -45,7 +63,41 @@ interface AgentsDoors {
         String model,
         String effort,
         String sessionId) {
-      this(project, projectId, name, generation, brief, model, effort, sessionId, List.of());
+      this(project, projectId, name, generation, brief, model, effort, sessionId, List.of(), null);
+    }
+
+    /** The same launch, carrying {@code order} as its open move. */
+    Launch withMigration(MigrationOrder order) {
+      return new Launch(
+          project, projectId, name, generation, brief, model, effort, sessionId, disabledPlugins, order);
+    }
+  }
+
+  /**
+   * {@code launch.migration}: the agent's open move (qits-3212), {@code state} one of {@value
+   * #REQUESTED}, {@value #PACKED}, {@value #MOVING}, {@value #RESTORING}.
+   */
+  record MigrationOrder(UUID id, String state, boolean force) {
+
+    static final String REQUESTED = "REQUESTED";
+    static final String PACKED = "PACKED";
+    static final String MOVING = "MOVING";
+    static final String RESTORING = "RESTORING";
+  }
+
+  /**
+   * {@code PUT .../migration/report}: {@value #READY} or {@value #REFUSED} on a REQUESTED move,
+   * {@value #RESTORED} on a RESTORING one. {@code findings} are sent with READY and REFUSED only;
+   * {@code sessionId} only when it is not null (the session whose transcript the bundle holds).
+   */
+  record MigrationReport(UUID migrationId, String state, List<String> findings, String sessionId) {
+
+    static final String READY = "READY";
+    static final String REFUSED = "REFUSED";
+    static final String RESTORED = "RESTORED";
+
+    public MigrationReport {
+      findings = findings == null ? List.of() : List.copyOf(findings);
     }
   }
 
@@ -116,6 +168,13 @@ interface AgentsDoors {
     }
   }
 
+  /** {@code PUT .../migration/bundle} answered 413: the bundle is over the service's cap. */
+  final class BundleTooLarge extends RuntimeException {
+    public BundleTooLarge(String message) {
+      super(message);
+    }
+  }
+
   /** {@code GET /projects/{p}/agents/{name}/launch}. */
   Launch launch();
 
@@ -136,4 +195,21 @@ interface AgentsDoors {
 
   /** {@code GET /projects/{p}/agents/{name}}: the row, for its generation's recovery prompt. */
   Agent agent();
+
+  /**
+   * {@code PUT /projects/{p}/agents/{name}/migration/bundle}: the packed state of the REQUESTED
+   * move, as {@code application/octet-stream}.
+   *
+   * @throws BundleTooLarge when the service answers 413
+   */
+  void putMigrationBundle(byte[] bundle);
+
+  /** {@code PUT /projects/{p}/agents/{name}/migration/report}. */
+  void reportMigration(MigrationReport report);
+
+  /**
+   * {@code GET /projects/{p}/agents/{name}/migration/bundle}: the open move's bundle; empty when the
+   * service answers 404 (no move, or a move holding none).
+   */
+  Optional<byte[]> migrationBundle();
 }

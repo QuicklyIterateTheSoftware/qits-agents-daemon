@@ -792,6 +792,48 @@ class AgentKeeperTest {
     public void report(Report report) {
       reports.add(report);
     }
+
+    // --- the move's doors (qits-3212) ---
+    final List<byte[]> uploads = new ArrayList<>();
+    final List<MigrationReport> migrationReports = new ArrayList<>();
+    /** An upload larger than this answers 413. */
+    long bundleCap = Long.MAX_VALUE;
+    int failUploads;
+    int failMigrationReports;
+    int failBundleReads;
+    Optional<byte[]> bundle = Optional.empty();
+    int bundleReads;
+
+    @Override
+    public void putMigrationBundle(byte[] bytes) {
+      if (failUploads > 0) {
+        failUploads--;
+        throw new Unavailable("migration bundle answered 502");
+      }
+      if (bytes.length > bundleCap) {
+        throw new BundleTooLarge("migration bundle answered 413");
+      }
+      uploads.add(bytes);
+    }
+
+    @Override
+    public void reportMigration(MigrationReport report) {
+      if (failMigrationReports > 0) {
+        failMigrationReports--;
+        throw new Unavailable("migration report answered 502");
+      }
+      migrationReports.add(report);
+    }
+
+    @Override
+    public Optional<byte[]> migrationBundle() {
+      bundleReads++;
+      if (failBundleReads > 0) {
+        failBundleReads--;
+        throw new Unavailable("migration bundle answered 502");
+      }
+      return bundle;
+    }
   }
 
   static final class FakeHarness implements AgentKeeper.Harness {

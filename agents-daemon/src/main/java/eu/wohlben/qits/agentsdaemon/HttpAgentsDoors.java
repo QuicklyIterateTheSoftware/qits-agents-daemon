@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -66,7 +68,29 @@ final class HttpAgentsDoors implements AgentsDoors {
         body.getString("model"),
         body.getString("effort"),
         body.getString("sessionId"),
-        strings(body.getValue("disabledPlugins")));
+        strings(body.getValue("disabledPlugins")),
+        migration(body.getValue("migration")));
+  }
+
+  /**
+   * {@code launch.migration}: the open move, else null — an absent key (an older service), a JSON
+   * null, or an object this daemon cannot read (no id or no state).
+   */
+  private static MigrationOrder migration(Object value) {
+    if (!(value instanceof JsonObject order)) {
+      return null;
+    }
+    String id = order.getString("id");
+    String state = order.getString("state");
+    if (id == null || state == null || state.isBlank()) {
+      return null;
+    }
+    try {
+      return new MigrationOrder(
+          UUID.fromString(id), state.strip().toUpperCase(Locale.ROOT), order.getBoolean("force", false));
+    } catch (IllegalArgumentException notAnId) {
+      return null;
+    }
   }
 
   /** A JSON array's string entries; anything else, an absent key included, is none. */
@@ -157,6 +181,62 @@ final class HttpAgentsDoors implements AgentsDoors {
   public Agent agent() {
     JsonObject body = object(expect(send(get("")), 200, "agent"));
     return new Agent(body.getInteger("generation", 0), body.getString("recoveryPrompt"));
+  }
+
+  @Override
+  public void putMigrationBundle(byte[] bundle) {
+    HttpRequest request =
+        base("/migration/bundle")
+            .header("Content-Type", "application/octet-stream")
+            .PUT(HttpRequest.BodyPublishers.ofByteArray(bundle))
+            .build();
+    HttpResponse<String> response = send(request);
+    if (response.statusCode() == 413) {
+      throw new BundleTooLarge("migration bundle answered 413: " + error(response));
+    }
+    expect(response, 204, "migration bundle");
+  }
+
+  @Override
+  public void reportMigration(MigrationReport report) {
+    JsonObject body =
+        new JsonObject().put("migrationId", report.migrationId().toString()).put("state", report.state());
+    if (!MigrationReport.RESTORED.equals(report.state())) {
+      body.put("findings", new JsonArray(new ArrayList<Object>(report.findings())));
+    }
+    if (report.sessionId() != null) {
+      body.put("sessionId", report.sessionId());
+    }
+    HttpRequest request =
+        base("/migration/report")
+            .header("Content-Type", "application/json")
+            .PUT(HttpRequest.BodyPublishers.ofString(body.encode()))
+            .build();
+    expect(send(request), 200, "migration report");
+  }
+
+  @Override
+  public Optional<byte[]> migrationBundle() {
+    HttpRequest request =
+        base("/migration/bundle").header("Accept", "application/octet-stream").GET().build();
+    HttpResponse<byte[]> response;
+    try {
+      response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+    } catch (IOException e) {
+      throw new Unavailable("GET " + request.uri().getPath() + ": " + e, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new Unavailable("interrupted", e);
+    }
+    if (response.statusCode() == 404) {
+      return Optional.empty();
+    }
+    if (response.statusCode() != 200) {
+      byte[] raw = response.body() == null ? new byte[0] : response.body();
+      String text = new String(raw, 0, Math.min(raw.length, 200), StandardCharsets.UTF_8);
+      throw new Unavailable("migration bundle answered " + response.statusCode() + ": " + text);
+    }
+    return Optional.of(response.body() == null ? new byte[0] : response.body());
   }
 
   private HttpRequest get(String path) {

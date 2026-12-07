@@ -425,5 +425,20 @@ class UsageScannerTest {
     public Agent agent() {
       throw new UnsupportedOperationException();
     }
+
+    @Override
+    public void putMigrationBundle(byte[] bundle) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void reportMigration(MigrationReport report) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public java.util.Optional<byte[]> migrationBundle() {
+      throw new UnsupportedOperationException();
+    }
   }
 }

@@ -25,6 +25,11 @@ import java.util.Optional;
  *     https://mcp.qits.<domain>/mcp}, the address the desk's container is given
  * @param workspace where the work volume mounts: {@code /workspace}
  * @param claudeMount the shared credential volume: {@code /claude-home}
+ * @param hooksPort the loopback hook webhook's port
+ * @param migrationBundleMaxBytes the largest migration bundle the daemon uploads with the session's
+ *     transcript in it (qits-3212): {@code QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES}, else {@value
+ *     #MIGRATION_BUNDLE_MAX_BYTES} (64 MiB, qits-agents-service's own cap); a larger one is packed
+ *     again with the memory alone
  */
 record DaemonConfig(
     String project,
@@ -39,9 +44,12 @@ record DaemonConfig(
     Optional<String> platformMcpUrl,
     Path workspace,
     String claudeMount,
-    int hooksPort) {
+    int hooksPort,
+    long migrationBundleMaxBytes) {
 
   static final int HOOKS_PORT = 13337;
+
+  static final long MIGRATION_BUNDLE_MAX_BYTES = 67_108_864L;
 
   static DaemonConfig from(Map<String, String> env) {
     String domain = value(env, "QITS_DOMAIN");
@@ -61,7 +69,21 @@ record DaemonConfig(
         Optional.ofNullable(mcp != null ? mcp : domain == null ? null : "https://mcp.qits." + domain + "/mcp"),
         Path.of(env.getOrDefault("QITS_AGENTS_DAEMON_WORKSPACE", "/workspace")),
         env.getOrDefault("QITS_AGENTS_DAEMON_CLAUDE_MOUNT", "/claude-home"),
-        HOOKS_PORT);
+        HOOKS_PORT,
+        positive(value(env, "QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES"), MIGRATION_BUNDLE_MAX_BYTES));
+  }
+
+  /** {@code value} as a positive number, else {@code fallback}. */
+  private static long positive(String value, long fallback) {
+    if (value == null) {
+      return fallback;
+    }
+    try {
+      long parsed = Long.parseLong(value);
+      return parsed > 0 ? parsed : fallback;
+    } catch (NumberFormatException notANumber) {
+      return fallback;
+    }
   }
 
   /** The names that must be set for the daemon to do anything; empty when all are. */

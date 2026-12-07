@@ -29,6 +29,20 @@ class DaemonConfigTest {
     assertEquals("https://projects.qits.example.test", config.projectsUrl());
     assertEquals(Optional.of("https://mcp.qits.example.test/mcp"), config.platformMcpUrl());
     assertEquals("/claude-home", config.claudeMount());
+    assertEquals(67_108_864L, config.migrationBundleMaxBytes(), "the service's own 64 MiB cap");
+  }
+
+  @Test
+  void theMigrationBundleCapIsReadAndANonsenseValueFallsBack() {
+    assertEquals(
+        1024L,
+        DaemonConfig.from(Map.of("QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES", "1024")).migrationBundleMaxBytes());
+    assertEquals(
+        DaemonConfig.MIGRATION_BUNDLE_MAX_BYTES,
+        DaemonConfig.from(Map.of("QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES", "lots")).migrationBundleMaxBytes());
+    assertEquals(
+        DaemonConfig.MIGRATION_BUNDLE_MAX_BYTES,
+        DaemonConfig.from(Map.of("QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES", "0")).migrationBundleMaxBytes());
   }
 
   @Test
