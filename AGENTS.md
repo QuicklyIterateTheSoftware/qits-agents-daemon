@@ -32,7 +32,7 @@ Generated files compare by default and fail with a diff; `-Dgolden.update=true` 
 | File | Written by |
 |---|---|
 | `pacts/qits-agents-daemon_qits-agents-service.json` | `AgentsServicePactTest` |
-| `pacts/qits-agents-daemon_qits-projects-service.json` | `ProjectsServicePactTest` |
+| `pacts/qits-agents-daemon_qits-githost-goservice.json` | `GithostPactTest` |
 
 Every outbound REST call is a row of one of those pacts. A new call is a new row first.
 

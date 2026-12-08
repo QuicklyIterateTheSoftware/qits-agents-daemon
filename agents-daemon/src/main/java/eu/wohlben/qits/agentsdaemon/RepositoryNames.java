@@ -14,9 +14,10 @@ import org.jboss.logging.Logger;
 
 /**
  * A repository's name by its id, for an {@code SCMPublishCommit} that carries no {@code repoName}
- * (a push on the git host's internal storage-id scheme). Asked once per id of qits-projects —
- * {@code GET /projects/api/repositories/{id}}, answered {@code {repository: {name, projectId, …}}}
- * — and cached for the container's life. A repository of another project caches as empty.
+ * (a push on the git host's internal storage-id scheme). Asked once per id of the githost —
+ * {@code GET /githost/api/repository-records/{id}}, answered {@code {repository: {name, projectId,
+ * …}}} — and cached for the container's life. A repository of another project, an unknown id (404)
+ * and a row with no name yet cache as empty.
  */
 class RepositoryNames {
 
@@ -26,17 +27,17 @@ class RepositoryNames {
   record Named(String name, String projectId) {}
 
   private final HttpClient http;
-  private final String projectsUrl;
+  private final String githostUrl;
   private final String bearer;
   private final Map<String, Optional<Named>> cache = new ConcurrentHashMap<>();
 
   /**
-   * @param projectsUrl qits-projects' base, {@code https://projects.qits.<domain>} — the path
-   *     {@code /projects/api/…} is appended
+   * @param githostUrl the githost's base, {@code https://githost.qits.<domain>} — the path {@code
+   *     /githost/api/…} is appended
    */
-  RepositoryNames(HttpClient http, String projectsUrl, String token) {
+  RepositoryNames(HttpClient http, String githostUrl, String token) {
     this.http = http;
-    this.projectsUrl = Checkout.trimSlash(projectsUrl);
+    this.githostUrl = Checkout.trimSlash(githostUrl);
     this.bearer = token == null || token.isBlank() ? null : "Bearer " + token;
   }
 
@@ -59,7 +60,7 @@ class RepositoryNames {
   /** The lookup itself; null when it failed and should be asked again. */
   Optional<Named> lookup(String id) {
     HttpRequest.Builder request =
-        HttpRequest.newBuilder(URI.create(projectsUrl + "/projects/api/repositories/" + id))
+        HttpRequest.newBuilder(URI.create(githostUrl + "/githost/api/repository-records/" + id))
             .timeout(HttpAgentsDoors.TIMEOUT)
             .header("Accept", "application/json")
             .GET();

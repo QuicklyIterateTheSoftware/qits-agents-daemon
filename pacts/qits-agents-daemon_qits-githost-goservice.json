@@ -7,8 +7,8 @@
       "comments": {
         "references": {
           "qits-call": {
-            "app": "qits-projects-service",
-            "operationId": "getRepository"
+            "app": "qits-githost-goservice",
+            "operationId": "getRepositoryRecord"
           },
           "qits-trigger": {
             "app": "MainFollower",
@@ -17,16 +17,18 @@
           }
         }
       },
-      "description": "SCMPublishCommit: getRepository",
-      "key": "a3987733",
+      "description": "SCMPublishCommit: getRepositoryRecord",
+      "key": "c0c44ffa",
       "pending": false,
       "providerStates": [
         {
-          "name": "a repository exists",
+          "name": "a project with repository rows",
           "params": {
             "projectId": "00000000-0000-4000-8000-000000000001",
+            "projectSlug": "contract",
             "repoName": "contract-service",
-            "repositoryId": "00000000-0000-4000-8000-000000000002"
+            "repositoryId": "00000000-0000-4000-8000-000000000002",
+            "secondRepositoryId": "00000000-0000-4000-8000-000000000003"
           }
         }
       ],
@@ -34,12 +36,12 @@
         "generators": {
           "path": {
             "dataType": "RAW",
-            "expression": "/projects/api/repositories/${repositoryId}",
+            "expression": "/githost/api/repository-records/${repositoryId}",
             "type": "ProviderState"
           }
         },
         "method": "GET",
-        "path": "/projects/api/repositories/00000000-0000-4000-8000-000000000002"
+        "path": "/githost/api/repository-records/00000000-0000-4000-8000-000000000002"
       },
       "response": {
         "body": {
@@ -101,6 +103,6 @@
     "plugins": []
   },
   "provider": {
-    "name": "qits-projects-service"
+    "name": "qits-githost-goservice"
   }
 }

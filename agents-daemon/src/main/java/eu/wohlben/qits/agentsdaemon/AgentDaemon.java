@@ -227,7 +227,7 @@ public class AgentDaemon {
     usage.scheduleWithFixedDelay(
         guarded("usage", scanner::tick), UsageScanner.POLL_MS, UsageScanner.POLL_MS, TimeUnit.MILLISECONDS);
 
-    RepositoryNames names = new RepositoryNames(http, config.projectsUrl(), config.token());
+    RepositoryNames names = new RepositoryNames(http, config.githostUrl(), config.token());
     EventFollower follower0 =
         new EventFollower(
             http,

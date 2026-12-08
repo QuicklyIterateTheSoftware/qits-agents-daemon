@@ -13,15 +13,15 @@ artifacts:
 
 # THE CONSUMER PACTS this daemon writes, flat in `pacts/`:
 #   qits-agents-service    the four runner doors, as the agent itself (AgentsServicePactTest);
-#   qits-projects-service  a repository's name by id, for an SCMPublishCommit without one
-#                          (ProjectsServicePactTest).
+#   qits-githost-goservice a repository's name by id, for an SCMPublishCommit without one
+#                          (GithostPactTest).
 # The platform packs each as eu.wohlben.qits:qits-agents-daemon-pacts-<provider> and publishes it
 # only when it changed. The daemon serves no HTTP, so it records no golden masters.
 contracts:
   application: qits-agents-daemon
   pacts:
     qits-agents-service: { packages: [maven] }
-    qits-projects-service: { packages: [maven] }
+    qits-githost-goservice: { packages: [maven] }
 
 # AN IMAGE AND A JAR FROM ONE TREE, WHICH NO ARCHETYPE PUBLISHES, so both slots are declared here
 # and the archetype names the family only — qits-workspace-daemon's arrangement.

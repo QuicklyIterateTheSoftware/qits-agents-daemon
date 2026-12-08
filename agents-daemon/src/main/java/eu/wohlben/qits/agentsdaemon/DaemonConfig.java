@@ -19,8 +19,8 @@ import java.util.Optional;
  * @param domain {@code QITS_DOMAIN}
  * @param eventsUrl qits-events' base: {@code QITS_AGENTS_DAEMON_EVENTS_URL}, else {@code
  *     https://events.qits.<domain>}
- * @param projectsUrl qits-projects' base: {@code QITS_AGENTS_DAEMON_PROJECTS_URL}, else {@code
- *     https://projects.qits.<domain>}
+ * @param githostUrl the githost's base, for repository names by id: {@code
+ *     QITS_AGENTS_DAEMON_GITHOST_URL}, else {@code https://githost.qits.<domain>}
  * @param platformMcpUrl the {@code qits} MCP server: {@code QITS_PLATFORM_MCP_URL}, else {@code
  *     https://mcp.qits.<domain>/mcp}, the address the desk's container is given
  * @param workspace where the work volume mounts: {@code /workspace}
@@ -40,7 +40,7 @@ record DaemonConfig(
     String token,
     String domain,
     String eventsUrl,
-    String projectsUrl,
+    String githostUrl,
     Optional<String> platformMcpUrl,
     Path workspace,
     String claudeMount,
@@ -54,7 +54,7 @@ record DaemonConfig(
   static DaemonConfig from(Map<String, String> env) {
     String domain = value(env, "QITS_DOMAIN");
     String events = value(env, "QITS_AGENTS_DAEMON_EVENTS_URL");
-    String projects = value(env, "QITS_AGENTS_DAEMON_PROJECTS_URL");
+    String githost = value(env, "QITS_AGENTS_DAEMON_GITHOST_URL");
     String mcp = value(env, "QITS_PLATFORM_MCP_URL");
     return new DaemonConfig(
         value(env, "QITS_AGENTS_DAEMON_PROJECT"),
@@ -65,7 +65,7 @@ record DaemonConfig(
         value(env, "QITS_TOKEN"),
         domain,
         events != null ? events : domain == null ? null : "https://events.qits." + domain,
-        projects != null ? projects : domain == null ? null : "https://projects.qits." + domain,
+        githost != null ? githost : domain == null ? null : "https://githost.qits." + domain,
         Optional.ofNullable(mcp != null ? mcp : domain == null ? null : "https://mcp.qits." + domain + "/mcp"),
         Path.of(env.getOrDefault("QITS_AGENTS_DAEMON_WORKSPACE", "/workspace")),
         env.getOrDefault("QITS_AGENTS_DAEMON_CLAUDE_MOUNT", "/claude-home"),
@@ -95,7 +95,7 @@ record DaemonConfig(
     if (gitBase == null) missing.add("QITS_AGENTS_DAEMON_GIT_BASE");
     if (serviceUrl == null) missing.add("QITS_AGENTS_DAEMON_SERVICE_URL");
     if (token == null) missing.add("QITS_TOKEN");
-    if (eventsUrl == null || projectsUrl == null) missing.add("QITS_DOMAIN");
+    if (eventsUrl == null || githostUrl == null) missing.add("QITS_DOMAIN");
     return missing;
   }
 

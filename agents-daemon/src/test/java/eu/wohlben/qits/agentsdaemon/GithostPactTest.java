@@ -10,31 +10,30 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
- * <b>What this daemon asks qits-projects-service, and why</b>: a repository's name and project by
- * its id, {@code getRepository} — {@code GET /projects/api/repositories/{repositoryId}} — for an
+ * <b>What this daemon asks the githost, and why</b>: a repository's name and project by its id,
+ * {@code getRepositoryRecord} — {@code GET /githost/api/repository-records/{repositoryId}} — for an
  * {@code SCMPublishCommit} that carries only {@code repoId} ({@link RepositoryNames}). Recorded in
  * the state {@value #STATE}. The pact is {@code
- * pacts/qits-agents-daemon_qits-projects-service.json}.
+ * pacts/qits-agents-daemon_qits-githost-goservice.json}.
  */
-class ProjectsServicePactTest {
+class GithostPactTest {
 
-  static final GoldenMasters PROJECTS = GoldenMasters.of("qits-projects-service", "qits-projects");
+  static final GoldenMasters GITHOST = GoldenMasters.of("qits-githost-goservice", "qits-githost");
 
-  static final String STATE = "a repository exists";
+  static final String STATE = "a project with repository rows";
 
   static final GoldenInteraction REPOSITORY =
-      GoldenInteraction.of(Trigger.event("SCMPublishCommit").from("MainFollower"), STATE, "getRepository")
+      GoldenInteraction.of(Trigger.event("SCMPublishCommit").from("MainFollower"), STATE, "getRepositoryRecord")
           .consumes("repository.name", "repository.projectId");
 
-  static final ConsumerPact PACT =
-      ConsumerPact.of(AgentsServicePactTest.CONSUMER, PROJECTS, REPOSITORY);
+  static final ConsumerPact PACT = ConsumerPact.of(AgentsServicePactTest.CONSUMER, GITHOST, REPOSITORY);
 
   @Test
   void aCommitWithoutANameIsNamedByItsRepositoryId() {
     PACT.run(
         REPOSITORY,
         (url, recorded) -> {
-          var repository = PROJECTS.json(STATE, REPOSITORY.operationId()).path("repository");
+          var repository = GITHOST.json(STATE, REPOSITORY.operationId()).path("repository");
           RepositoryNames names = new RepositoryNames(HttpAgentsDoors.client(), url, "a-token");
           Optional<String> name =
               names.nameOf(recorded.params().get("repositoryId"), repository.path("projectId").asText());

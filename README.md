@@ -37,8 +37,8 @@ What `AgentSpecs` in qits-agents-service gives the container. The project id is 
 | `GIT_CONFIG_GLOBAL=/etc/qits-gitconfig`, `QITS_GIT_AUTH_*` | so git authenticates with `QITS_TOKEN` |
 
 Optional, derived from `QITS_DOMAIN` when unset: `QITS_AGENTS_DAEMON_EVENTS_URL`
-(`https://events.qits.<domain>`), `QITS_AGENTS_DAEMON_PROJECTS_URL`
-(`https://projects.qits.<domain>`), `QITS_PLATFORM_MCP_URL` (`https://mcp.qits.<domain>/mcp`).
+(`https://events.qits.<domain>`), `QITS_AGENTS_DAEMON_GITHOST_URL`
+(`https://githost.qits.<domain>`), `QITS_PLATFORM_MCP_URL` (`https://mcp.qits.<domain>/mcp`).
 `QITS_AGENTS_DAEMON_WORKSPACE` (`/workspace`) and `QITS_AGENTS_DAEMON_CLAUDE_MOUNT` (`/claude-home`)
 exist for tests and hand runs. `QITS_AGENTS_MIGRATION_BUNDLE_MAX_BYTES` (16777216, qits-agents-service's
 own 16 MiB cap) bounds a migration bundle that carries the session's transcript (see Migration). A container missing a required name logs `Not starting: the
@@ -52,7 +52,7 @@ submodule url rewritten to its sibling `<gitBase>/<name>` and initialised, then 
 later starts only catch up. A failed clone is retried every 30 s.
 
 **MainFollower.** On `SCMPublishCommit` of this project for repository `R` (the wrapper or one of its
-submodules; `repoId` is resolved through `GET /projects/api/repositories/{id}` when the event has no
+submodules; `repoId` is resolved through the githost's `GET /githost/api/repository-records/{id}` when the event has no
 `repoName`): `git fetch --prune origin` in `R`, and on `main` a `git merge --ff-only origin/main`. A
 wrapper move materialises newly declared submodules only — existing ones follow their own `main`,
 never the gitlink. A 60 s backstop fetches and fast-forwards everything. It moves only a repository
@@ -253,5 +253,6 @@ move's doors of qits-3212 — `getAgentLaunch`, `putAgentMigrationBundle` and `r
 READY in `a running agent with a requested migration calling as itself`, `getAgentMigrationBundle`
 and `reportAgentMigration` RESTORED in `a running agent with a restoring migration calling as
 itself`) and
-`qits-agents-daemon_qits-projects-service.json` (`getRepository`). The daemon serves no HTTP and
+`qits-agents-daemon_qits-githost-goservice.json` (`getRepositoryRecord`, in the state `a project
+with repository rows`). The daemon serves no HTTP and
 records no golden masters.

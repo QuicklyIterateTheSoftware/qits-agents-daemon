@@ -26,7 +26,7 @@ class DaemonConfigTest {
     assertEquals(List.of(), config.missing());
     assertEquals(Path.of("/workspace/qits-qits"), config.checkout());
     assertEquals("https://events.qits.example.test", config.eventsUrl());
-    assertEquals("https://projects.qits.example.test", config.projectsUrl());
+    assertEquals("https://githost.qits.example.test", config.githostUrl());
     assertEquals(Optional.of("https://mcp.qits.example.test/mcp"), config.platformMcpUrl());
     assertEquals("/claude-home", config.claudeMount());
     assertEquals(67_108_864L, config.migrationBundleMaxBytes(), "the service's own 16 MiB cap");

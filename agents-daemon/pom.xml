@@ -50,7 +50,7 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <!-- contracts/: the consumer pacts against qits-agents-service and qits-projects-service. -->
+            <!-- contracts/: the consumer pacts against qits-agents-service and qits-githost-goservice. -->
             <groupId>eu.wohlben.qits</groupId>
             <artifactId>qits-pact-consumer</artifactId>
             <scope>test</scope>
@@ -67,7 +67,7 @@
         </dependency>
         <dependency>
             <groupId>eu.wohlben.qits</groupId>
-            <artifactId>qits-projects-golden-masters</artifactId>
+            <artifactId>qits-githost-golden-masters</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>
